@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "wallets_expo_init",
-    "slug": "wallets_expo_init",
+    "name": "Fawry Cash",
+    "slug": "fawry-cash",
     "version": "1.0.0",
-    "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "orientation": "default",
+    "icon": "./assets/fawry_cash_icon_v2.png",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
     },
@@ -16,10 +16,21 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.mohakhaled324.fawrycash"
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-secure-store",
+      "expo-sharing"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "a9e7a23d-4979-426e-bb66-0b8a3961ed0c"
+      }
     }
   }
 }

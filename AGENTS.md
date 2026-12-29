@@ -1,5 +1,26 @@
 This is an Expo/React Native mobile application. Prioritize mobile-first patterns, performance, and cross-platform compatibility.
 
+## Design Context
+
+### Users
+Owners, administrators, and counter staff in Egyptian money-transfer businesses. Their primary job is to manage transactions, track wallet and cash balances, and reconcile each financial day during fast, high-stakes counter operations.
+
+### Brand Personality
+Calm, trustworthy, and practical; use neutral, clear language.
+
+### Aesthetic Direction
+Preserve the existing solid green financial identity, light/dark themes, Arabic RTL and English LTR support, and responsive phone/tablet layouts. Avoid gradients, decorative complexity, and unnecessary motion.
+
+### Implementation Defaults
+Use the detected Expo SDK 58, React Native, TypeScript, React Navigation, custom design-system components, Zustand, TanStack Query, React Hook Form, and Zod stack. Prefer existing components and tokens; preserve the current form validation and native list patterns unless evidence supports a change.
+
+### Design Principles
+- Make balances, transaction status, and the next financial action immediately scannable.
+- Establish hierarchy with spacing and typography before color or decoration.
+- Use solid, restrained green surfaces and semantic status colors; never use gradients.
+- Keep counter workflows direct, forgiving, and explicit about financial consequences.
+- Preserve RTL/LTR and light/dark behavior across every screen and state.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:

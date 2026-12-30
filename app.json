@@ -7,14 +7,13 @@
     "icon": "./assets/fawry_cash_icon_v2.png",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.mohakhaled324.fawrycash"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/fawry_cash_icon_v2.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.mohakhaled324.fawrycash"

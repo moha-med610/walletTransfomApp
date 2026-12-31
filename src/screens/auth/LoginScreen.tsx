@@ -130,11 +130,7 @@ export function LoginScreen({ navigation }: Props) {
           fullWidth
           size="lg"
         />
-
-      //   <AppText variant="caption" color={colors.textMuted} align="center" style={styles.demoNote}>
-      //     {t('demoHint')}
-      //   </AppText>
-      // </AppCard>
+      </AppCard>
 
       {/* Registration Choices */}
       <View style={styles.registerBlock}>

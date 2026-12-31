@@ -7,6 +7,7 @@ import {
   PermissionKey,
   TransactionAdjustmentEntry,
   TransactionRecord,
+  TransactionSettlementEntry,
   TransactionStatus,
   TransactionStatusHistoryEntry,
   UserAccount,
@@ -67,6 +68,10 @@ function number(value: unknown, label: string): number {
   return parsed;
 }
 
+function nullableNumber(value: unknown, label: string): number | null {
+  return value == null ? null : number(value, label);
+}
+
 function bool(value: unknown, label: string): boolean {
   if (typeof value !== 'boolean') {
     throw new Error(`Invalid ${label} in Supabase response`);
@@ -95,7 +100,6 @@ async function fetchOne(query: PromiseLike<{ data: unknown; error: { message: st
 function parseCommissionRules(records: DbRow[]): CommissionRulesConfig {
   let withdrawal: CommissionRulesConfig['withdrawal'] | undefined;
   let deposit: CommissionRulesConfig['deposit'] | undefined;
-  let transfer: CommissionRulesConfig['transfer'] | undefined;
   for (const record of records) {
     const type = string(record.transaction_type, 'commission transaction type');
     const config = row(record.config, 'commission config');
@@ -114,18 +118,30 @@ function parseCommissionRules(records: DbRow[]): CommissionRulesConfig {
         feeAtOrBelow: number(config.feeAtOrBelow, 'deposit fee'),
       };
     } else if (type === 'transfer') {
-      if (transfer) throw new Error('Duplicate transfer commission configuration');
-      transfer = {
-        defaultFlatFee: number(config.defaultFlatFee, 'transfer fee'),
-      };
+      // Legacy commission rules are ignored and cleaned up by migration
+      continue;
     } else {
       throw new Error(`Unsupported commission transaction type ${type}`);
     }
   }
-  if (!withdrawal || !deposit || !transfer) {
+  if (!withdrawal) {
+    withdrawal = {
+      belowThresholdAmount: 1000,
+      belowThresholdFee: 5,
+      stepAmount: 1000,
+      stepFee: 10,
+    };
+  }
+  if (!deposit) {
+    deposit = {
+      freeAboveAmount: 500,
+      feeAtOrBelow: 5,
+    };
+  }
+  if (!withdrawal || !deposit) {
     throw new Error('Workspace commission rules are incomplete');
   }
-  return { withdrawal, deposit, transfer };
+  return { withdrawal, deposit };
 }
 
 function statusHistory(
@@ -201,6 +217,7 @@ export const workspaceService = {
 
     const [
       company,
+      balanceSummary,
       members,
       roles,
       permissions,
@@ -214,6 +231,7 @@ export const workspaceService = {
       transactions,
       statusHistoryRows,
       adjustmentRows,
+      settlementRows,
       notifications,
       commissionRows,
     ] = await Promise.all([
@@ -221,6 +239,7 @@ export const workspaceService = {
         supabase.from('companies').select('*').eq('id', companyId).single(),
         'company'
       ),
+      fetchOne(supabase.rpc('get_financial_balance_summary'), 'financial balance summary'),
       fetchRows((from, to) =>
         supabase.from('company_members').select('*').eq('company_id', companyId).range(from, to)
       ),
@@ -282,6 +301,14 @@ export const workspaceService = {
           .select('*')
           .eq('company_id', companyId)
           .order('adjusted_at', { ascending: true })
+          .range(from, to)
+      ),
+      fetchRows((from, to) =>
+        supabase
+          .from('transaction_settlements')
+          .select('*')
+          .eq('company_id', companyId)
+          .order('settled_at', { ascending: true })
           .range(from, to)
       ),
       fetchRows((from, to) =>
@@ -362,6 +389,26 @@ export const workspaceService = {
     if (!currentUser) throw new Error('Authenticated user is not an active workspace member');
 
     const userNames = new Map(users.map((user) => [user.id, user.fullName]));
+    const settlementRowsByTransaction = new Map<string, DbRow[]>();
+    for (const settlement of settlementRows) {
+      if (settlement.transaction_id == null) continue;
+      const transactionId = string(settlement.transaction_id, 'settlement transaction id');
+      const history = settlementRowsByTransaction.get(transactionId) ?? [];
+      history.push(settlement);
+      settlementRowsByTransaction.set(transactionId, history);
+    }
+    const walletBalanceSummaries = new Map(
+      rows(balanceSummary.wallets, 'wallet balance summary').map((summary) => [
+        string(summary.account_id, 'wallet summary account id'),
+        summary,
+      ])
+    );
+    const instaPayBalanceSummaries = new Map(
+      rows(balanceSummary.instapay_accounts, 'InstaPay balance summary').map((summary) => [
+        string(summary.account_id, 'InstaPay summary account id'),
+        summary,
+      ])
+    );
     const walletRecords: WalletAccount[] = wallets.map((wallet) => ({
       id: string(wallet.id, 'wallet id'),
       companyId,
@@ -369,7 +416,15 @@ export const workspaceService = {
       provider: string(wallet.provider, 'wallet provider') as WalletAccount['provider'],
       phoneNumber: string(wallet.phone_number, 'wallet phone'),
       openingBalance: number(wallet.opening_balance, 'wallet opening balance'),
-      currentBalance: number(wallet.current_balance, 'wallet balance'),
+      grossBalance: number(wallet.current_balance, 'wallet gross balance'),
+      availableBalance: number(
+        walletBalanceSummaries.get(string(wallet.id, 'wallet id'))?.available_balance,
+        'wallet available balance'
+      ),
+      ledgerBalance: nullableNumber(
+        walletBalanceSummaries.get(string(wallet.id, 'wallet id'))?.ledger_balance,
+        'wallet ledger balance'
+      ),
       isActive: bool(wallet.is_active, 'wallet active state'),
       createdAt: string(wallet.created_at, 'wallet creation date'),
     }));
@@ -381,7 +436,15 @@ export const workspaceService = {
       phoneNumber: string(account.phone_number, 'InstaPay phone'),
       bankName: string(account.bank_name, 'bank name'),
       openingBalance: number(account.opening_balance, 'InstaPay opening balance'),
-      currentBalance: number(account.current_balance, 'InstaPay balance'),
+      grossBalance: number(account.current_balance, 'InstaPay gross balance'),
+      availableBalance: number(
+        instaPayBalanceSummaries.get(string(account.id, 'InstaPay account id'))?.available_balance,
+        'InstaPay available balance'
+      ),
+      ledgerBalance: nullableNumber(
+        instaPayBalanceSummaries.get(string(account.id, 'InstaPay account id'))?.ledger_balance,
+        'InstaPay ledger balance'
+      ),
       isActive: bool(account.is_active, 'InstaPay active state'),
       createdAt: string(account.created_at, 'InstaPay creation date'),
     }));
@@ -453,6 +516,20 @@ export const workspaceService = {
         throw new Error(`Unsupported transaction service type ${serviceType}`);
       }
       const createdBy = string(transaction.created_by, 'transaction creator');
+      const amount = number(transaction.amount, 'transaction amount');
+      const settledAmount = number(transaction.settled_amount ?? 0, 'settled transaction amount');
+      const settlementHistory: TransactionSettlementEntry[] = (
+        settlementRowsByTransaction.get(string(transaction.id, 'transaction id')) ?? []
+      ).map((settlement) => {
+        const settledBy = string(settlement.settled_by, 'settlement actor');
+        return {
+          id: string(settlement.id, 'settlement id'),
+          amount: number(settlement.amount, 'settlement amount'),
+          settledBy: userNames.get(settledBy) ?? 'Unknown',
+          settledAt: string(settlement.settled_at, 'settlement timestamp'),
+          sessionId: string(settlement.session_id, 'settlement session id'),
+        };
+      });
       return {
         id: string(transaction.id, 'transaction id'),
         companyId,
@@ -464,19 +541,25 @@ export const workspaceService = {
         accountName: accountNames.get(accountId) ?? 'Unknown account',
         customerName: optionalString(transaction.customer_name) ?? null,
         customerPhone: optionalString(transaction.customer_phone) ?? null,
-        amount: number(transaction.amount, 'transaction amount'),
+        amount,
+        settledAmount,
+        remainingAmount: Math.max(0, roundMoney(amount - settledAmount)),
         calculatedCommission: number(transaction.calculated_commission, 'calculated commission'),
         commission: number(transaction.commission, 'transaction commission'),
         commissionOverridden: bool(transaction.commission_overridden, 'commission override state'),
         commissionOverrideReason: optionalString(transaction.commission_override_reason) ?? null,
         status: string(transaction.status, 'transaction status') as TransactionRecord['status'],
         originalTransactionDate: string(transaction.original_transaction_date, 'transaction date'),
+        updatedAt: string(transaction.updated_at, 'transaction update date'),
         receivedAt: optionalString(transaction.received_at) ?? null,
+        settledAt: optionalString(transaction.settled_at) ?? null,
+        settledBy: optionalString(transaction.settled_by) ?? null,
         notes: optionalString(transaction.notes) ?? null,
         createdById: createdBy,
         createdByName: userNames.get(createdBy) ?? 'Unknown',
         statusHistory: statusHistory(string(transaction.id, 'transaction id'), statusHistoryRows, userNames),
         adjustments: adjustments(string(transaction.id, 'transaction id'), adjustmentRows, userNames),
+        settlementHistory,
       };
     });
 
@@ -511,7 +594,19 @@ export const workspaceService = {
         createdAt: string(notification.created_at, 'notification creation date'),
       })),
       commissionRules: parseCommissionRules(commissionRows),
-      cashDrawerBalance: roundMoney(number(company.cash_drawer_balance, 'cash drawer balance')),
+      cashDrawerBalance: roundMoney(
+        number(balanceSummary.cash_drawer_balance, 'cash drawer balance')
+      ),
+      suspendedDrawerDebtBalance: roundMoney(
+        number(balanceSummary.suspended_drawer_debt_balance, 'suspended drawer debt balance')
+      ),
+      availableDrawerBalance: roundMoney(
+        number(balanceSummary.available_drawer_balance, 'available drawer balance')
+      ),
+      cashDrawerLedgerBalance: nullableNumber(
+        balanceSummary.cash_drawer_ledger_balance,
+        'cash drawer ledger balance'
+      ),
     };
   },
 };

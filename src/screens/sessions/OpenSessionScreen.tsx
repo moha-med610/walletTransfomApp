@@ -5,7 +5,7 @@ import { RootStackParamList } from '../../navigation/types';
 import { useAppTheme } from '../../theme/ThemeContext';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { useOpenSessionMutation } from '../../hooks/useSessionQueries';
-import { getTodayCairoISO } from '../../utils/format';
+import { formatCurrency, getTodayCairoISO } from '../../utils/format';
 import { ScreenContainer } from '../../components/layout/ScreenContainer';
 import { ScreenHeader } from '../../components/layout/ScreenHeader';
 import { AppCard } from '../../components/ui/AppCard';
@@ -17,30 +17,36 @@ import { spacing } from '../../theme/tokens';
 type Props = NativeStackScreenProps<RootStackParamList, 'OpenSession'>;
 
 export function OpenSessionScreen({ navigation }: Props) {
-  const { colors, t } = useAppTheme();
+  const { colors, t, language } = useAppTheme();
   const allWallets = useFinanceStore((s) => s.wallets);
   const allInstaPay = useFinanceStore((s) => s.instaPayAccounts);
   const wallets = useMemo(() => allWallets.filter((w) => w.isActive), [allWallets]);
   const instaPay = useMemo(() => allInstaPay.filter((a) => a.isActive), [allInstaPay]);
   const cashDrawerBalance = useFinanceStore((s) => s.cashDrawerBalance);
+  const suspendedDrawerDebtBalance = useFinanceStore((s) => s.suspendedDrawerDebtBalance);
   const openSessionMutation = useOpenSessionMutation();
 
   const [openingCash, setOpeningCash] = useState(String(cashDrawerBalance));
   const [accountBalances, setAccountBalances] = useState<Record<string, string>>(() => {
     const map: Record<string, string> = {};
     wallets.forEach((w) => {
-      map[w.id] = String(w.currentBalance);
+      map[w.id] = String(w.grossBalance);
     });
     instaPay.forEach((a) => {
-      map[a.id] = String(a.currentBalance);
+      map[a.id] = String(a.grossBalance);
     });
     return map;
   });
   const [notes, setNotes] = useState('');
 
   const handleOpen = async () => {
+    const openingCashDrawer = Number(openingCash) || 0;
+    if (openingCashDrawer < suspendedDrawerDebtBalance) {
+      Alert.alert(t('error'), t('drawerBalanceBelowSuspendedDebt'));
+      return;
+    }
     const res = await openSessionMutation.mutateAsync({
-      openingCashDrawer: Number(openingCash) || 0,
+      openingCashDrawer,
       accountOpenings: [
         ...wallets.map((w) => ({
           accountId: w.id,
@@ -89,6 +95,9 @@ export function OpenSessionScreen({ navigation }: Props) {
             onChangeText={setOpeningCash}
             keyboardType="decimal-pad"
           />
+          <AppText variant="micro" color={colors.warning}>
+            {t('suspendedDebtBalance')}: {formatCurrency(suspendedDrawerDebtBalance, language)} · {t('availableDrawerBalance')}: {formatCurrency(Math.max(0, (Number(openingCash) || 0) - suspendedDrawerDebtBalance), language)}
+          </AppText>
         </AppCard>
 
         <AppCard style={styles.card}>
@@ -96,13 +105,14 @@ export function OpenSessionScreen({ navigation }: Props) {
             {t('walletsTab')}
           </AppText>
           {wallets.map((w) => (
-            <AppInput
-              key={w.id}
-              label={`${w.name} (${w.provider})`}
-              value={accountBalances[w.id] ?? '0'}
-              onChangeText={(v) => setAccountBalances((prev) => ({ ...prev, [w.id]: v }))}
-              keyboardType="decimal-pad"
-            />
+            <View key={w.id} style={styles.accountField}>
+              <AppInput
+                label={`${w.name} (${w.provider})`}
+                value={accountBalances[w.id] ?? '0'}
+                onChangeText={(v) => setAccountBalances((prev) => ({ ...prev, [w.id]: v }))}
+                keyboardType="decimal-pad"
+              />
+            </View>
           ))}
         </AppCard>
 
@@ -111,13 +121,14 @@ export function OpenSessionScreen({ navigation }: Props) {
             {t('instapayTab')}
           </AppText>
           {instaPay.map((a) => (
-            <AppInput
-              key={a.id}
-              label={a.name}
-              value={accountBalances[a.id] ?? '0'}
-              onChangeText={(v) => setAccountBalances((prev) => ({ ...prev, [a.id]: v }))}
-              keyboardType="decimal-pad"
-            />
+            <View key={a.id} style={styles.accountField}>
+              <AppInput
+                label={a.name}
+                value={accountBalances[a.id] ?? '0'}
+                onChangeText={(v) => setAccountBalances((prev) => ({ ...prev, [a.id]: v }))}
+                keyboardType="decimal-pad"
+              />
+            </View>
           ))}
         </AppCard>
 
@@ -138,4 +149,5 @@ const styles = StyleSheet.create({
   noteCard: { marginBottom: spacing.md },
   form: { gap: spacing.md },
   card: { gap: spacing.md },
+  accountField: { gap: spacing.xs },
 });

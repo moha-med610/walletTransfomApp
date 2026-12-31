@@ -79,8 +79,7 @@ BEGIN
   -- Seed default commission rules for the new company
   INSERT INTO public.commission_rules (company_id, transaction_type, config, updated_by) VALUES
     (v_company_id, 'withdrawal', '{"belowThresholdAmount": 1000, "belowThresholdFee": 5, "stepAmount": 1000, "stepFee": 10}'::jsonb, v_user_id),
-    (v_company_id, 'deposit', '{"freeAboveAmount": 500, "feeAtOrBelow": 5}'::jsonb, v_user_id),
-    (v_company_id, 'transfer', '{"defaultFlatFee": 0}'::jsonb, v_user_id)
+    (v_company_id, 'deposit', '{"freeAboveAmount": 500, "feeAtOrBelow": 5}'::jsonb, v_user_id)
   ON CONFLICT (company_id, transaction_type) DO NOTHING;
 
   INSERT INTO public.audit_logs (company_id, actor_id, action, entity_type, entity_id, metadata)

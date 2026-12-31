@@ -1,4 +1,4 @@
-import { CommissionRulesConfig, InstaPayAccount, WalletAccount } from '../domain/types';
+import { CommissionRulesPatch, InstaPayAccount, WalletAccount } from '../domain/types';
 import { requireSupabase } from '../lib/supabase';
 import { useFinanceStore } from '../store/useFinanceStore';
 import { workspaceService } from './workspaceService';
@@ -65,7 +65,14 @@ export const workspaceMutationService = {
   async saveWallet(
     payload: Omit<
       WalletAccount,
-      'id' | 'companyId' | 'openingBalance' | 'currentBalance' | 'isActive' | 'createdAt'
+      | 'id'
+      | 'companyId'
+      | 'openingBalance'
+      | 'grossBalance'
+      | 'availableBalance'
+      | 'ledgerBalance'
+      | 'isActive'
+      | 'createdAt'
     > & {
       id?: string;
     },
@@ -93,7 +100,14 @@ export const workspaceMutationService = {
   async saveInstaPay(
     payload: Omit<
       InstaPayAccount,
-      'id' | 'companyId' | 'openingBalance' | 'currentBalance' | 'isActive' | 'createdAt'
+      | 'id'
+      | 'companyId'
+      | 'openingBalance'
+      | 'grossBalance'
+      | 'availableBalance'
+      | 'ledgerBalance'
+      | 'isActive'
+      | 'createdAt'
     > & {
       id?: string;
     },
@@ -136,12 +150,11 @@ export const workspaceMutationService = {
     return finishMutation();
   },
 
-  async saveCommissionRules(rules: CommissionRulesConfig): Promise<WorkspaceMutationResult> {
+  async saveCommissionRules(rules: CommissionRulesPatch): Promise<WorkspaceMutationResult> {
     const client = requireSupabase();
     const { error } = await client.rpc('save_commission_rules', {
-      p_withdrawal: rules.withdrawal,
-      p_deposit: rules.deposit,
-      p_transfer: rules.transfer,
+      p_withdrawal: rules.withdrawal ?? {},
+      p_deposit: rules.deposit ?? {},
     });
     if (error) return { ok: false, error: error.message };
     return finishMutation();

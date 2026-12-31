@@ -13,14 +13,13 @@ export interface ExpectedLedgerBalance {
 export function verifyReportTotals(metrics: {
   commWithdrawal: number;
   commDeposit: number;
-  commTransfer: number;
   totalCommissions: number;
   incoming: number;
   outgoing: number;
 }): ReportVerificationResult {
   const issues: string[] = [];
   const breakdownTotal = roundMoney(
-    metrics.commWithdrawal + metrics.commDeposit + metrics.commTransfer
+    metrics.commWithdrawal + metrics.commDeposit
   );
 
   if (breakdownTotal !== roundMoney(metrics.totalCommissions)) {

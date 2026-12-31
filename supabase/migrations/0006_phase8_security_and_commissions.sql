@@ -72,8 +72,7 @@ REVOKE INSERT, UPDATE, DELETE ON public.commission_rules FROM anon, authenticate
 
 CREATE OR REPLACE FUNCTION public.save_commission_rules(
   p_withdrawal JSONB,
-  p_deposit JSONB,
-  p_transfer JSONB
+  p_deposit JSONB
 )
 RETURNS VOID
 LANGUAGE plpgsql
@@ -108,18 +107,10 @@ BEGIN
     RAISE EXCEPTION 'Invalid deposit commission configuration';
   END IF;
 
-  IF jsonb_typeof(p_transfer) <> 'object'
-     OR jsonb_object_length(p_transfer) <> 1
-     OR NOT (p_transfer ? 'defaultFlatFee')
-     OR (p_transfer->>'defaultFlatFee')::NUMERIC < 0 THEN
-    RAISE EXCEPTION 'Invalid transfer commission configuration';
-  END IF;
-
   INSERT INTO public.commission_rules (company_id, transaction_type, config, updated_by)
   VALUES
     (v_company_id, 'withdrawal', p_withdrawal, v_user_id),
-    (v_company_id, 'deposit', p_deposit, v_user_id),
-    (v_company_id, 'transfer', p_transfer, v_user_id)
+    (v_company_id, 'deposit', p_deposit, v_user_id)
   ON CONFLICT (company_id, transaction_type) DO UPDATE
     SET config = EXCLUDED.config,
         is_active = TRUE,
@@ -132,13 +123,13 @@ BEGIN
     v_user_id,
     'UPDATE_COMMISSION_RULES',
     'commission_rules',
-    jsonb_build_object('transaction_types', ARRAY['withdrawal', 'deposit', 'transfer'])
+    jsonb_build_object('transaction_types', ARRAY['withdrawal', 'deposit'])
   );
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.save_commission_rules(JSONB, JSONB, JSONB) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.save_commission_rules(JSONB, JSONB, JSONB) TO authenticated;
+REVOKE ALL ON FUNCTION public.save_commission_rules(JSONB, JSONB) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.save_commission_rules(JSONB, JSONB) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.attach_invited_member(
   p_invited_user_id UUID,

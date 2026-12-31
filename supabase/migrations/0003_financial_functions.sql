@@ -235,6 +235,11 @@ BEGIN
     IF v_final_status NOT IN ('received_cash', 'not_received_cash') THEN
       RAISE EXCEPTION 'Invalid transfer status';
     END IF;
+  ELSIF p_transaction_type IN ('withdrawal', 'deposit') THEN
+    v_final_status := CASE
+      WHEN p_status = 'not_received_cash' THEN 'not_received_cash'::transaction_status
+      ELSE 'completed'::transaction_status
+    END;
   ELSE
     v_final_status := 'completed';
   END IF;
@@ -250,11 +255,15 @@ BEGIN
 
   -- Calculate financial deltas
   IF p_transaction_type = 'withdrawal' THEN
-    v_wallet_delta := ROUND(p_amount, 2);
-    v_cash_delta := -(ROUND(p_amount, 2) - v_final_comm);
+    IF v_final_status <> 'not_received_cash' THEN
+      v_wallet_delta := ROUND(p_amount, 2);
+      v_cash_delta := -(ROUND(p_amount, 2) - v_final_comm);
+    END IF;
   ELSIF p_transaction_type = 'deposit' THEN
-    v_wallet_delta := -ROUND(p_amount, 2);
-    v_cash_delta := ROUND(p_amount, 2) + v_final_comm;
+    IF v_final_status <> 'not_received_cash' THEN
+      v_wallet_delta := -ROUND(p_amount, 2);
+      v_cash_delta := ROUND(p_amount, 2) + v_final_comm;
+    END IF;
   ELSE
     v_wallet_delta := -ROUND(p_amount, 2);
     IF v_final_status = 'received_cash' THEN
@@ -319,16 +328,18 @@ BEGIN
   END IF;
 
   -- Immutable ledger entries
-  INSERT INTO public.financial_ledger (
-    company_id, session_id, transaction_id, entry_type, account_type, account_id,
-    direction, amount, balance_after, description, created_by
-  ) VALUES (
-    v_company_id, v_session_id, v_tx_id, p_transaction_type::TEXT::ledger_entry_type,
-    p_service_type::TEXT::ledger_account_type, p_account_id,
-    CASE WHEN v_wallet_delta >= 0 THEN 'debit' ELSE 'credit' END,
-    ABS(v_wallet_delta), v_wallet_bal + v_wallet_delta,
-    'Account movement for ' || p_transaction_type::TEXT, auth.uid()
-  );
+  IF v_wallet_delta <> 0 THEN
+    INSERT INTO public.financial_ledger (
+      company_id, session_id, transaction_id, entry_type, account_type, account_id,
+      direction, amount, balance_after, description, created_by
+    ) VALUES (
+      v_company_id, v_session_id, v_tx_id, p_transaction_type::TEXT::ledger_entry_type,
+      p_service_type::TEXT::ledger_account_type, p_account_id,
+      CASE WHEN v_wallet_delta >= 0 THEN 'debit' ELSE 'credit' END,
+      ABS(v_wallet_delta), v_wallet_bal + v_wallet_delta,
+      'Account movement for ' || p_transaction_type::TEXT, auth.uid()
+    );
+  END IF;
 
   IF v_cash_delta <> 0 THEN
     INSERT INTO public.financial_ledger (

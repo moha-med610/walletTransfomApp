@@ -1,9 +1,153 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { DimensionValue, Modal, Pressable, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
 import { useAppTheme } from '../../theme/ThemeContext';
 import { radii, spacing } from '../../theme/tokens';
 import { AppText } from '../ui/AppText';
 import { AppButton } from '../ui/AppButton';
+import { ScreenContainer } from '../layout/ScreenContainer';
+
+export function SkeletonBlock({
+  width,
+  height = 16,
+  radius = radii.sm,
+  style,
+}: {
+  width?: DimensionValue;
+  height?: number;
+  radius?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { colors } = useAppTheme();
+  return (
+    <View
+      accessible={false}
+      style={[
+        styles.skeletonBlock,
+        { width, height, borderRadius: radius, backgroundColor: colors.surfaceElevated },
+        style,
+      ]}
+    />
+  );
+}
+
+export function SkeletonTransactionList({ count = 4 }: { count?: number }) {
+  const { colors, rowDir } = useAppTheme();
+  return (
+    <View style={styles.skeletonList}>
+      {Array.from({ length: count }, (_, index) => (
+        <View
+          key={index}
+          style={[
+            styles.skeletonTransaction,
+            { flexDirection: rowDir, backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <SkeletonBlock width={40} height={40} radius={12} />
+          <View style={styles.skeletonTransactionBody}>
+            <View style={[styles.skeletonLineRow, { flexDirection: rowDir }]}>
+              <SkeletonBlock width="45%" height={14} />
+              <SkeletonBlock width="28%" height={14} />
+            </View>
+            <SkeletonBlock width="62%" height={11} />
+            <View style={[styles.skeletonLineRow, { flexDirection: rowDir }]}>
+              <SkeletonBlock width={68} height={20} radius={10} />
+              <SkeletonBlock width="34%" height={10} />
+            </View>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function ScreenSkeleton({
+  variant = 'dashboard',
+}: {
+  variant?: 'dashboard' | 'list' | 'details' | 'form' | 'report';
+}) {
+  const { colors, rowDir, t } = useAppTheme();
+
+  return (
+    <ScreenContainer>
+      <View
+        accessibilityRole="progressbar"
+        accessibilityLabel={t('loading')}
+        style={styles.screenSkeleton}
+      >
+        <View style={[styles.skeletonHeader, { flexDirection: rowDir }]}>
+          <View style={styles.skeletonHeaderText}>
+            <SkeletonBlock width="56%" height={20} />
+            <SkeletonBlock width="34%" height={12} />
+          </View>
+          <SkeletonBlock width={42} height={42} radius={14} />
+        </View>
+        {variant === 'dashboard' ? (
+          <>
+            <SkeletonBlock height={132} radius={16} />
+            <View style={[styles.skeletonMetrics, { flexDirection: rowDir }]}>
+              <SkeletonBlock height={96} radius={16} style={styles.skeletonFlex} />
+              <SkeletonBlock height={96} radius={16} style={styles.skeletonFlex} />
+            </View>
+            <SkeletonBlock width="42%" height={18} />
+            <SkeletonTransactionList count={3} />
+          </>
+        ) : null}
+        {variant === 'list' ? (
+          <>
+            <SkeletonBlock height={88} radius={16} />
+            <SkeletonBlock height={46} radius={12} />
+            <View style={[styles.skeletonMetrics, { flexDirection: rowDir }]}>
+              <SkeletonBlock height={38} radius={12} style={styles.skeletonFlex} />
+              <SkeletonBlock height={38} radius={12} style={styles.skeletonFlex} />
+            </View>
+            <SkeletonTransactionList />
+          </>
+        ) : null}
+        {variant === 'details' ? (
+          <>
+            <SkeletonBlock height={154} radius={16} />
+            <View style={[styles.skeletonDetails, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              {Array.from({ length: 6 }, (_, index) => (
+                <View key={index} style={[styles.skeletonLineRow, { flexDirection: rowDir }]}>
+                  <SkeletonBlock width="34%" height={12} />
+                  <SkeletonBlock width="46%" height={14} />
+                </View>
+              ))}
+            </View>
+          </>
+        ) : null}
+        {variant === 'form' ? (
+          <View style={styles.skeletonForm}>
+            {Array.from({ length: 5 }, (_, index) => (
+              <View key={index} style={styles.skeletonFormField}>
+                <SkeletonBlock width="38%" height={12} />
+                <SkeletonBlock height={48} radius={12} />
+              </View>
+            ))}
+            <SkeletonBlock height={48} radius={12} />
+          </View>
+        ) : null}
+        {variant === 'report' ? (
+          <>
+            <View style={[styles.skeletonMetrics, { flexDirection: rowDir }]}>
+              <SkeletonBlock height={44} radius={12} style={styles.skeletonFlex} />
+              <SkeletonBlock height={44} radius={12} style={styles.skeletonFlex} />
+            </View>
+            <SkeletonBlock height={116} radius={16} />
+            <View style={[styles.skeletonDetails, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              {Array.from({ length: 7 }, (_, index) => (
+                <View key={index} style={[styles.skeletonLineRow, { flexDirection: rowDir }]}>
+                  <SkeletonBlock width="40%" height={12} />
+                  <SkeletonBlock width="30%" height={14} />
+                </View>
+              ))}
+            </View>
+          </>
+        ) : null}
+      </View>
+    </ScreenContainer>
+  );
+}
 
 export function EmptyState({
   icon,
@@ -16,7 +160,7 @@ export function EmptyState({
   title: string;
   description?: string;
   actionLabel?: string;
-  onAction?: () => void;
+  onAction?: () => void | Promise<unknown>;
 }) {
   const { colors } = useAppTheme();
 
@@ -50,6 +194,7 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
   children,
+  loading = false,
 }: {
   visible: boolean;
   title: string;
@@ -57,15 +202,39 @@ export function ConfirmModal({
   confirmLabel: string;
   cancelLabel: string;
   destructive?: boolean;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<unknown>;
   onCancel: () => void;
   children?: React.ReactNode;
+  loading?: boolean;
 }) {
   const { colors, rowDir } = useAppTheme();
+  const [confirming, setConfirming] = React.useState(false);
+  const confirmingRef = React.useRef(false);
+  const isBusy = loading || confirming;
+
+  const handleConfirm = async () => {
+    if (isBusy || confirmingRef.current) return;
+
+    const result = onConfirm();
+    if (!result || typeof result.then !== 'function') return;
+
+    confirmingRef.current = true;
+    setConfirming(true);
+    try {
+      await result;
+    } finally {
+      confirmingRef.current = false;
+      setConfirming(false);
+    }
+  };
+
+  const handleCancel = () => {
+    if (!isBusy) onCancel();
+  };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
-      <Pressable style={[styles.overlay, { backgroundColor: colors.overlay }]} onPress={onCancel}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={handleCancel}>
+      <Pressable style={[styles.overlay, { backgroundColor: colors.overlay }]} onPress={handleCancel}>
         <Pressable
           style={[styles.modalCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
           onPress={() => {}}
@@ -82,14 +251,16 @@ export function ConfirmModal({
           <View style={[styles.modalActions, { flexDirection: rowDir }]}>
             <AppButton
               label={cancelLabel}
-              onPress={onCancel}
+              onPress={handleCancel}
               variant="outline"
+              disabled={isBusy}
               style={styles.flex1}
             />
             <AppButton
               label={confirmLabel}
-              onPress={onConfirm}
+              onPress={handleConfirm}
               variant={destructive ? 'danger' : 'primary'}
+              loading={isBusy}
               style={styles.flex1}
             />
           </View>
@@ -100,6 +271,19 @@ export function ConfirmModal({
 }
 
 const styles = StyleSheet.create({
+  skeletonBlock: { overflow: 'hidden' },
+  screenSkeleton: { gap: spacing.lg, paddingTop: spacing.md },
+  skeletonHeader: { alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, marginBottom: spacing.sm },
+  skeletonHeaderText: { flex: 1, gap: spacing.sm },
+  skeletonMetrics: { gap: spacing.md },
+  skeletonFlex: { flex: 1 },
+  skeletonList: { gap: spacing.md },
+  skeletonTransaction: { alignItems: 'flex-start', gap: spacing.md, borderWidth: 1, borderRadius: radii.lg, padding: spacing.md },
+  skeletonTransactionBody: { flex: 1, gap: spacing.sm },
+  skeletonLineRow: { alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  skeletonDetails: { borderWidth: 1, borderRadius: radii.lg, padding: spacing.lg, gap: spacing.lg },
+  skeletonForm: { gap: spacing.lg },
+  skeletonFormField: { gap: spacing.sm },
   emptyWrap: {
     alignItems: 'center',
     justifyContent: 'center',

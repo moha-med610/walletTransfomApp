@@ -49,15 +49,13 @@ export const resetPasswordSchema = z
   });
 
 /**
- * Dynamic Transaction Validation Schema:
- * - Transfer: customerName REQUIRED, customerPhone REQUIRED.
- * - Withdrawal: customerName OPTIONAL, customerPhone OPTIONAL.
- * - Deposit: customerName OPTIONAL, customerPhone OPTIONAL.
+ * Deposits and withdrawals require a customer name only while cash is unreceived.
+ * Customer phone remains optional for both transaction types.
  */
 export const createTransactionSchema = z
   .object({
     serviceType: z.enum(['wallet', 'instapay']),
-    transactionType: z.enum(['transfer', 'withdrawal', 'deposit']),
+    transactionType: z.enum(['withdrawal', 'deposit']),
     accountId: z.string().min(1, 'select_account'),
     customerName: z.string().trim().optional().or(z.literal('')),
     customerPhone: z.string().trim().optional().or(z.literal('')),
@@ -66,27 +64,19 @@ export const createTransactionSchema = z
       .trim()
       .min(1, 'required')
       .refine((v) => !Number.isNaN(Number(v)) && Number(v) > 0, 'invalid_amount'),
-    transferStatus: z.enum(['received_cash', 'not_received_cash']).optional(),
+    transactionStatus: z.enum(['received_cash', 'not_received_cash']),
     overrideReason: z.string().trim().optional().or(z.literal('')),
     notes: z.string().trim().optional().or(z.literal('')),
   })
   .superRefine((data, ctx) => {
-    if (data.transactionType === 'transfer') {
-      if (!data.customerName || data.customerName.trim().length < 2) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: 'customer_name_required',
-          path: ['customerName'],
-        });
-      }
-      if (!data.customerPhone || !egyptPhoneRegex.test(data.customerPhone.trim())) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: 'customer_phone_required',
-          path: ['customerPhone'],
-        });
-      }
-    } else if (data.customerPhone && data.customerPhone.trim().length > 0) {
+    if (data.transactionStatus === 'not_received_cash' && !data.customerName?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'pending_customer_name_required',
+        path: ['customerName'],
+      });
+    }
+    if (data.customerPhone && data.customerPhone.trim().length > 0) {
       if (!egyptPhoneRegex.test(data.customerPhone.trim())) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,

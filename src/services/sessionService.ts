@@ -20,7 +20,7 @@ async function refreshWorkspaceWarning(): Promise<string | undefined> {
 
 /**
  * Unified Daily Financial Session Service (Phase 6):
- * - When Supabase is configured: calls open_financial_session / close_financial_session RPCs.
+ * - When Supabase is configured: calls the atomic financial-session RPCs.
  * - Fails closed when Supabase is not configured.
  */
 export const sessionService = {
@@ -53,6 +53,7 @@ export const sessionService = {
   },
 
   async closeSession(payload: {
+    sessionId: string;
     closingCashDrawer: number;
     cashAdjustmentReason?: string;
     accountClosings: { accountId: string; accountType: 'wallet' | 'instapay'; closingBalance: number; adjustmentReason?: string }[];
@@ -62,7 +63,8 @@ export const sessionService = {
       return { ok: false, error: 'Supabase is not configured. Financial sessions are unavailable.' };
     }
 
-    const { error } = await supabaseApi.closeFinancialSession({
+    const { error } = await supabaseApi.closeFinancialSessionAndCleanup({
+      p_session_id: payload.sessionId,
       p_closing_cash_drawer: payload.closingCashDrawer,
       p_cash_adjustment_reason: payload.cashAdjustmentReason ?? null,
       p_account_closings: payload.accountClosings.map((c) => ({

@@ -43,10 +43,15 @@ export function LoginScreen({ navigation }: Props) {
 
   const onSubmit = async (data: LoginForm) => {
     setSubmitting(true);
-    const res = await authService.signIn(data.email, data.password);
-    setSubmitting(false);
-    if (!res.ok) {
-      Alert.alert(t('error'), res.error ?? t('val_invalid_email'));
+    try {
+      const res = await authService.signIn(data.email, data.password);
+      if (!res.ok) {
+        Alert.alert(t('error'), res.error ?? t('val_invalid_email'));
+      }
+    } catch (error) {
+      Alert.alert(t('error'), error instanceof Error ? error.message : String(error));
+    } finally {
+      setSubmitting(false);
     }
   };
 

@@ -48,16 +48,21 @@ export function RegisterCompanyScreen({ navigation }: Props) {
 
   const onSubmit = async (data: FormValues) => {
     setSubmitting(true);
-    const res = await authService.registerCompany({
-      companyName: data.companyName,
-      ownerName: data.ownerName,
-      phone: data.phone,
-      email: data.email,
-      password: data.password,
-    });
-    setSubmitting(false);
-    if (!res.ok) {
-      Alert.alert(t('error'), res.error ?? t('val_required'));
+    try {
+      const res = await authService.registerCompany({
+        companyName: data.companyName,
+        ownerName: data.ownerName,
+        phone: data.phone,
+        email: data.email,
+        password: data.password,
+      });
+      if (!res.ok) {
+        Alert.alert(t('error'), res.error ?? t('val_required'));
+      }
+    } catch (error) {
+      Alert.alert(t('error'), error instanceof Error ? error.message : String(error));
+    } finally {
+      setSubmitting(false);
     }
   };
 

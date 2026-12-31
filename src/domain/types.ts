@@ -17,7 +17,7 @@ export type PermissionKey =
   | 'view_balances';
 
 export type ServiceType = 'wallet' | 'instapay';
-export type TransactionType = 'transfer' | 'withdrawal' | 'deposit';
+export type TransactionType = 'withdrawal' | 'deposit';
 export type TransactionStatus =
   | 'received_cash'
   | 'not_received_cash'
@@ -55,7 +55,9 @@ export interface WalletAccount {
   provider: 'Vodafone Cash' | 'Orange Cash' | 'Etisalat Cash' | 'WE Pay' | 'Other';
   phoneNumber: string;
   openingBalance: number;
-  currentBalance: number;
+  grossBalance: number;
+  availableBalance: number;
+  ledgerBalance: number | null;
   isActive: boolean;
   createdAt: string;
 }
@@ -68,7 +70,9 @@ export interface InstaPayAccount {
   phoneNumber: string;
   bankName: string;
   openingBalance: number;
-  currentBalance: number;
+  grossBalance: number;
+  availableBalance: number;
+  ledgerBalance: number | null;
   isActive: boolean;
   createdAt: string;
 }
@@ -84,9 +88,26 @@ export interface CommissionRulesConfig {
     freeAboveAmount: number; // default 500
     feeAtOrBelow: number; // default 5
   };
-  transfer: {
-    defaultFlatFee: number; // default 0 (configurable)
-  };
+}
+
+export type CommissionRulesPatch = {
+  withdrawal?: Partial<CommissionRulesConfig['withdrawal']>;
+  deposit?: Partial<CommissionRulesConfig['deposit']>;
+};
+
+export interface FinancialReportSummary {
+  cashIn: number;
+  cashOut: number;
+  totalWithdrawals: number;
+  totalDeposits: number;
+  transactionCount: number;
+  withdrawalCommissions: number;
+  depositCommissions: number;
+  totalCommissions: number;
+  totalDebt: number;
+  debtCount: number;
+  totalCredit: number;
+  creditCount: number;
 }
 
 export interface TransactionStatusHistoryEntry {
@@ -108,6 +129,14 @@ export interface TransactionAdjustmentEntry {
   adjustedAt: string;
 }
 
+export interface TransactionSettlementEntry {
+  id: string;
+  amount: number;
+  settledBy: string;
+  settledAt: string;
+  sessionId: string;
+}
+
 export interface TransactionRecord {
   id: string;
   companyId: string;
@@ -120,18 +149,24 @@ export interface TransactionRecord {
   customerName: string | null;
   customerPhone: string | null;
   amount: number;
+  settledAmount: number;
+  remainingAmount: number;
   calculatedCommission: number;
   commission: number;
   commissionOverridden: boolean;
   commissionOverrideReason?: string | null;
   status: TransactionStatus;
   originalTransactionDate: string; // ISO UTC
+  updatedAt: string; // ISO UTC
   receivedAt: string | null; // ISO UTC
+  settledAt?: string | null;
+  settledBy?: string | null;
   notes?: string | null;
   createdById: string;
   createdByName: string;
   statusHistory: TransactionStatusHistoryEntry[];
   adjustments: TransactionAdjustmentEntry[];
+  settlementHistory: TransactionSettlementEntry[];
 }
 
 export interface SessionAccountSnapshot {
@@ -183,4 +218,7 @@ export interface FinanceWorkspace {
   notifications: AppNotification[];
   commissionRules: CommissionRulesConfig;
   cashDrawerBalance: number;
+  suspendedDrawerDebtBalance: number;
+  availableDrawerBalance: number;
+  cashDrawerLedgerBalance: number | null;
 }

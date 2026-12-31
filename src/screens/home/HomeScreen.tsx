@@ -6,7 +6,6 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import {
   AlertCircle,
   ArrowDownLeft,
-  ArrowLeftRight,
   ArrowUpRight,
   Banknote,
   Bell,
@@ -27,6 +26,11 @@ import { AppButton } from '../../components/ui/AppButton';
 import { Badge } from '../../components/ui/Badge';
 import { TransactionListItem } from '../../components/ui/TransactionListItem';
 import { radii, spacing } from '../../theme/tokens';
+import {
+  useFinancialReportSummaryQuery,
+  useOutstandingSummaryQuery,
+} from '../../hooks/useFinancialQueries';
+import { SkeletonBlock } from '../../components/feedback/FeedbackComponents';
 
 export function HomeScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -39,58 +43,47 @@ export function HomeScreen() {
   const instaPayAccounts = useFinanceStore((s) => s.instaPayAccounts);
   const transactions = useFinanceStore((s) => s.transactions);
   const cashDrawerBalance = useFinanceStore((s) => s.cashDrawerBalance);
+  const suspendedDrawerDebtBalance = useFinanceStore((s) => s.suspendedDrawerDebtBalance);
+  const availableDrawerBalance = useFinanceStore((s) => s.availableDrawerBalance);
   const activeSession = useFinanceStore((s) => s.getActiveSession());
   const notifications = useFinanceStore((s) => s.notifications);
   const hasPermission = useFinanceStore((s) => s.hasPermission);
+  const outstandingSummary = useOutstandingSummaryQuery(
+    company.id,
+    hasPermission('view_balances')
+  );
+  const financialSummary = useFinancialReportSummaryQuery({
+    sessionId: activeSession?.id ?? null,
+    serviceType: null,
+    allSessions: false,
+    enabled: hasPermission('view_balances') || hasPermission('view_reports'),
+  });
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const firstName = currentUser.fullName.split(' ')[0];
 
   const stats = useMemo(() => {
     const activeWallets = wallets.filter((w) => w.isActive);
-    const totalWallets = roundMoney(activeWallets.reduce((sum, w) => sum + w.currentBalance, 0));
+    const totalWallets = roundMoney(activeWallets.reduce((sum, w) => sum + w.grossBalance, 0));
     const totalInstaPay = roundMoney(
-      instaPayAccounts.filter((a) => a.isActive).reduce((sum, a) => sum + a.currentBalance, 0)
+      instaPayAccounts.filter((a) => a.isActive).reduce((sum, a) => sum + a.grossBalance, 0)
     );
-
-    // Today's financial session metrics (received/completed only for net commission & cash)
-    const sessionTx = activeSession
-      ? transactions.filter(
-          (tx) =>
-            tx.status !== 'cancelled' &&
-            (tx.receivedSessionId === activeSession.id ||
-              (tx.sessionId === activeSession.id && tx.status === 'completed'))
-        )
-      : [];
-
-    const netCommission = roundMoney(sessionTx.reduce((sum, tx) => sum + tx.commission, 0));
-
-    let incoming = 0;
-    let outgoing = 0;
-    sessionTx.forEach((tx) => {
-      if (tx.transactionType === 'withdrawal') {
-        incoming += tx.amount;
-        outgoing += Math.max(0, tx.amount - tx.commission);
-      } else {
-        incoming += tx.amount + tx.commission;
-        outgoing += tx.amount;
-      }
-    });
-
-    const pendingCount = transactions.filter((tx) => tx.status === 'not_received_cash').length;
-
     return {
       totalWallets,
       totalInstaPay,
-      netCommission,
-      incoming: roundMoney(incoming),
-      outgoing: roundMoney(outgoing),
-      pendingCount,
+      netCommission: financialSummary.data?.totalCommissions,
+      incoming: financialSummary.data?.cashIn,
+      outgoing: financialSummary.data?.cashOut,
     };
-  }, [wallets, instaPayAccounts, transactions, activeSession]);
+  }, [wallets, instaPayAccounts, financialSummary.data]);
 
   const activeWalletsList = useMemo(() => wallets.filter((w) => w.isActive).slice(0, 4), [wallets]);
-  const recentFive = useMemo(() => transactions.slice(0, 5), [transactions]);
+  const recentFive = useMemo(
+    () => transactions
+      .filter((tx) => tx.transactionType === 'withdrawal' || tx.transactionType === 'deposit')
+      .slice(0, 5),
+    [transactions]
+  );
 
   // Arabic RTL: Cash in Drawer on RIGHT, Total Wallets on LEFT
   // English LTR: Cash in Drawer on LEFT, Total Wallets on RIGHT
@@ -104,7 +97,7 @@ export function HomeScreen() {
             <Banknote size={16} color={colors.primary} />
           </View>
           <AppText variant="caption" color={colors.textSecondary} numberOfLines={1} style={styles.flex1}>
-            {t('cashInDrawer')}
+            {t('grossDrawerBalance')}
           </AppText>
         </View>
         <AppText variant="titleMedium" weight="bold" numeric numberOfLines={1} style={styles.statValue}>
@@ -213,16 +206,18 @@ export function HomeScreen() {
             >
               {t('dailyNetCommission')}
             </AppText>
-            {stats.pendingCount > 0 ? (
-              <Badge
-                label={`${stats.pendingCount} ${t('pendingTransfers')}`}
-                tone="warning"
-              />
-            ) : null}
           </View>
-          <AppText variant="hero" color="#FFFFFF" numeric numberOfLines={1} style={styles.heroAmount}>
-            {formatCurrency(stats.netCommission, language)}
-          </AppText>
+          {financialSummary.isLoading ? (
+            <SkeletonBlock width="58%" height={38} style={styles.heroAmount} />
+          ) : financialSummary.isError || stats.netCommission == null ? (
+            <AppText variant="caption" color="#FFFFFF" style={styles.heroAmount}>
+              {t('error')}
+            </AppText>
+          ) : (
+            <AppText variant="hero" color="#FFFFFF" numeric numberOfLines={1} style={styles.heroAmount}>
+              {formatCurrency(stats.netCommission, language)}
+            </AppText>
+          )}
           <View style={[styles.heroFooter, { flexDirection: rowDir }]}>
             <AppText
               variant="caption"
@@ -248,6 +243,25 @@ export function HomeScreen() {
       {/* Financial Overview: Cash in Drawer & Total Wallet Balances */}
       <View style={styles.sectionGap}>{overviewPair}</View>
 
+      <View style={[styles.twoColRow, { flexDirection: rowDir, marginTop: spacing.md }]}>
+        <AppCard style={styles.flex1}>
+          <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
+            {t('suspendedDebtBalance')}
+          </AppText>
+          <AppText variant="bodyLarge" weight="bold" color={colors.warning} numeric numberOfLines={1}>
+            {formatCurrency(suspendedDrawerDebtBalance, language)}
+          </AppText>
+        </AppCard>
+        <AppCard style={styles.flex1}>
+          <AppText variant="caption" color={colors.textSecondary} numberOfLines={1}>
+            {t('availableDrawerBalance')}
+          </AppText>
+          <AppText variant="bodyLarge" weight="bold" color={colors.success} numeric numberOfLines={1}>
+            {formatCurrency(availableDrawerBalance, language)}
+          </AppText>
+        </AppCard>
+      </View>
+
       {/* Incoming & Outgoing */}
       <View style={[styles.twoColRow, { flexDirection: rowDir, marginTop: spacing.md }]}>
         <AppCard style={styles.flex1}>
@@ -259,9 +273,15 @@ export function HomeScreen() {
               {t('totalIncoming')}
             </AppText>
           </View>
-          <AppText variant="bodyLarge" weight="bold" numeric numberOfLines={1} color={colors.success} style={styles.statValue}>
-            {formatCurrency(stats.incoming, language)}
-          </AppText>
+          {financialSummary.isLoading ? (
+            <SkeletonBlock width="68%" height={20} style={styles.statValue} />
+          ) : financialSummary.isError || stats.incoming == null ? (
+            <AppText variant="caption" color={colors.danger}>{t('error')}</AppText>
+          ) : (
+            <AppText variant="bodyLarge" weight="bold" numeric numberOfLines={1} color={colors.success} style={styles.statValue}>
+              {formatCurrency(stats.incoming, language)}
+            </AppText>
+          )}
         </AppCard>
 
         <AppCard style={styles.flex1}>
@@ -273,23 +293,92 @@ export function HomeScreen() {
               {t('totalOutgoing')}
             </AppText>
           </View>
-          <AppText variant="bodyLarge" weight="bold" numeric numberOfLines={1} color={colors.danger} style={styles.statValue}>
-            {formatCurrency(stats.outgoing, language)}
-          </AppText>
+          {financialSummary.isLoading ? (
+            <SkeletonBlock width="68%" height={20} style={styles.statValue} />
+          ) : financialSummary.isError || stats.outgoing == null ? (
+            <AppText variant="caption" color={colors.danger}>{t('error')}</AppText>
+          ) : (
+            <AppText variant="bodyLarge" weight="bold" numeric numberOfLines={1} color={colors.danger} style={styles.statValue}>
+              {formatCurrency(stats.outgoing, language)}
+            </AppText>
+          )}
         </AppCard>
       </View>
+
+      {hasPermission('view_balances') ? (
+        <View style={[styles.twoColRow, { flexDirection: rowDir, marginTop: spacing.md }]}>
+          <Pressable
+            onPress={() => navigation.navigate('DebtDetails')}
+            style={styles.flex1}
+          >
+            <AppCard tone="warning" style={styles.outstandingCard}>
+              <View style={[styles.statHeader, { flexDirection: rowDir }]}>
+                <View style={[styles.miniIcon, { backgroundColor: colors.warningSoft }]}>
+                  <ArrowUpRight size={16} color={colors.warning} />
+                </View>
+                <AppText variant="caption" color={colors.textSecondary} numberOfLines={1} style={styles.flex1}>
+                  {t('totalDebt')}
+                </AppText>
+              </View>
+              {outstandingSummary.isLoading ? (
+                <>
+                  <SkeletonBlock width="76%" height={22} style={styles.statValue} />
+                  <SkeletonBlock width="52%" height={12} />
+                </>
+              ) : outstandingSummary.isError || !outstandingSummary.data ? (
+                <AppText variant="caption" color={colors.danger}>{t('error')}</AppText>
+              ) : (
+                <>
+                  <AppText variant="bodyLarge" weight="bold" numeric numberOfLines={1} color={colors.warning} style={styles.statValue}>
+                    {formatCurrency(outstandingSummary.data.debt.total_amount, language)}
+                  </AppText>
+                  <AppText variant="micro" color={colors.textMuted}>
+                    {outstandingSummary.data.debt.count} {t('outstandingCount')}
+                  </AppText>
+                </>
+              )}
+            </AppCard>
+          </Pressable>
+
+          <Pressable
+            onPress={() => navigation.navigate('CreditDetails')}
+            style={styles.flex1}
+          >
+            <AppCard tone="soft" style={styles.outstandingCard}>
+              <View style={[styles.statHeader, { flexDirection: rowDir }]}>
+                <View style={[styles.miniIcon, { backgroundColor: colors.primarySoft }]}>
+                  <ArrowDownLeft size={16} color={colors.primary} />
+                </View>
+                <AppText variant="caption" color={colors.textSecondary} numberOfLines={1} style={styles.flex1}>
+                  {t('totalCredit')}
+                </AppText>
+              </View>
+              {outstandingSummary.isLoading ? (
+                <>
+                  <SkeletonBlock width="76%" height={22} style={styles.statValue} />
+                  <SkeletonBlock width="52%" height={12} />
+                </>
+              ) : outstandingSummary.isError || !outstandingSummary.data ? (
+                <AppText variant="caption" color={colors.danger}>{t('error')}</AppText>
+              ) : (
+                <>
+                  <AppText variant="bodyLarge" weight="bold" numeric numberOfLines={1} color={colors.primary} style={styles.statValue}>
+                    {formatCurrency(outstandingSummary.data.credit.total_amount, language)}
+                  </AppText>
+                  <AppText variant="micro" color={colors.textMuted}>
+                    {outstandingSummary.data.credit.count} {t('outstandingCount')}
+                  </AppText>
+                </>
+              )}
+            </AppCard>
+          </Pressable>
+        </View>
+      ) : null}
 
       {/* Quick Actions */}
       <SectionHeader title={t('quickActions')} />
       <View style={[styles.quickRow, { flexDirection: rowDir }]}>
         {[
-          {
-            key: 'transfer' as const,
-            label: t('transfer'),
-            icon: ArrowLeftRight,
-            color: colors.info,
-            bg: colors.infoSoft,
-          },
           {
             key: 'withdrawal' as const,
             label: t('withdrawal'),
@@ -365,7 +454,7 @@ export function HomeScreen() {
                 {maskPhone(w.phoneNumber)}
               </AppText>
               <AppText variant="titleMedium" weight="bold" color={colors.primary} numeric numberOfLines={1} style={styles.walletBal}>
-                {formatCurrency(w.currentBalance, language)}
+                {formatCurrency(w.grossBalance, language)}
               </AppText>
             </AppCard>
           </Pressable>
@@ -478,6 +567,9 @@ const styles = StyleSheet.create({
   },
   statValue: {
     marginTop: spacing.sm,
+  },
+  outstandingCard: {
+    minHeight: 118,
   },
   quickRow: {
     gap: spacing.md,

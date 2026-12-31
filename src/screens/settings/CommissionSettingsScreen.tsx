@@ -12,12 +12,14 @@ import { AppButton } from '../../components/ui/AppButton';
 import { AppText } from '../../components/ui/AppText';
 import { spacing } from '../../theme/tokens';
 import { workspaceMutationService } from '../../services/workspaceMutationService';
+import { CommissionRulesConfig, CommissionRulesPatch } from '../../domain/types';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CommissionSettings'>;
 
 export function CommissionSettingsScreen({ navigation }: Props) {
   const { t } = useAppTheme();
   const rules = useFinanceStore((s) => s.commissionRules);
+  const [initialRules] = useState(rules);
 
   const [belowThreshold, setBelowThreshold] = useState(String(rules.withdrawal.belowThresholdAmount));
   const [belowFee, setBelowFee] = useState(String(rules.withdrawal.belowThresholdFee));
@@ -25,7 +27,6 @@ export function CommissionSettingsScreen({ navigation }: Props) {
   const [stepFee, setStepFee] = useState(String(rules.withdrawal.stepFee));
   const [freeAbove, setFreeAbove] = useState(String(rules.deposit.freeAboveAmount));
   const [feeAtOrBelow, setFeeAtOrBelow] = useState(String(rules.deposit.feeAtOrBelow));
-  const [transferFee, setTransferFee] = useState(String(rules.transfer.defaultFlatFee));
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
@@ -36,7 +37,6 @@ export function CommissionSettingsScreen({ navigation }: Props) {
       Number(stepFee),
       Number(freeAbove),
       Number(feeAtOrBelow),
-      Number(transferFee),
     ];
     if (
       values.some((value) => !Number.isFinite(value) || value < 0) ||
@@ -47,25 +47,37 @@ export function CommissionSettingsScreen({ navigation }: Props) {
       return;
     }
 
-    const nextRules = {
-      withdrawal: {
-        belowThresholdAmount: Number(belowThreshold),
-        belowThresholdFee: Number(belowFee),
-        stepAmount: Number(stepAmount),
-        stepFee: Number(stepFee),
-      },
-      deposit: {
-        freeAboveAmount: Number(freeAbove),
-        feeAtOrBelow: Number(feeAtOrBelow),
-      },
-      transfer: {
-        defaultFlatFee: Number(transferFee),
-      },
-    };
+    const withdrawal: Partial<CommissionRulesConfig['withdrawal']> = {};
+    const deposit: Partial<CommissionRulesConfig['deposit']> = {};
+    if (Number(belowThreshold) !== initialRules.withdrawal.belowThresholdAmount) {
+      withdrawal.belowThresholdAmount = Number(belowThreshold);
+    }
+    if (Number(belowFee) !== initialRules.withdrawal.belowThresholdFee) {
+      withdrawal.belowThresholdFee = Number(belowFee);
+    }
+    if (Number(stepAmount) !== initialRules.withdrawal.stepAmount) {
+      withdrawal.stepAmount = Number(stepAmount);
+    }
+    if (Number(stepFee) !== initialRules.withdrawal.stepFee) {
+      withdrawal.stepFee = Number(stepFee);
+    }
+    if (Number(freeAbove) !== initialRules.deposit.freeAboveAmount) {
+      deposit.freeAboveAmount = Number(freeAbove);
+    }
+    if (Number(feeAtOrBelow) !== initialRules.deposit.feeAtOrBelow) {
+      deposit.feeAtOrBelow = Number(feeAtOrBelow);
+    }
+
+    const patch: CommissionRulesPatch = { withdrawal, deposit };
+    if (Object.keys(withdrawal).length === 0 && Object.keys(deposit).length === 0) {
+      Alert.alert(t('success'), t('rulesSaved'));
+      navigation.goBack();
+      return;
+    }
 
     setSaving(true);
     try {
-      const result = await workspaceMutationService.saveCommissionRules(nextRules);
+      const result = await workspaceMutationService.saveCommissionRules(patch);
       if (!result.ok) {
         Alert.alert(t('error'), result.error ?? t('error'));
         return;
@@ -97,10 +109,6 @@ export function CommissionSettingsScreen({ navigation }: Props) {
         <AppInput label={t('feeAtOrBelow')} value={feeAtOrBelow} onChangeText={setFeeAtOrBelow} keyboardType="decimal-pad" />
       </AppCard>
 
-      <AppCard style={styles.card}>
-        <AppText variant="titleMedium" weight="bold">{t('transferRuleTitle')}</AppText>
-        <AppInput label={t('defaultFlatFee')} value={transferFee} onChangeText={setTransferFee} keyboardType="decimal-pad" />
-      </AppCard>
 
       <AppButton label={t('save')} onPress={handleSave} loading={saving} fullWidth size="lg" />
     </ScreenContainer>

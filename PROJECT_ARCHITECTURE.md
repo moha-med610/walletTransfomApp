@@ -37,9 +37,7 @@ src/
 4. **Centralized Commission Engine:** `src/domain/commission.ts` holds the configurable rules:
    - **Withdrawal:** `< 1,000 EGP` → `5 EGP`; `≥ 1,000 EGP` → `ceil(amount / 1,000) × 10 EGP`.
    - **Deposit:** `≤ 500 EGP` → `5 EGP`; `> 500 EGP` → `0 EGP` (Free).
-   - **Transfer:** Configurable (default `0 EGP` or flat/tier rule editable by authorized admin).
 5. **Conditional Customer Validation (Zod):**
-   - `transfer`: `customerName` REQUIRED, `customerPhone` REQUIRED.
    - `withdrawal`: `customerName` OPTIONAL (nullable), `customerPhone` OPTIONAL (nullable).
    - `deposit`: `customerName` OPTIONAL (nullable), `customerPhone` OPTIONAL (nullable).
 6. **Financial Session Guard:** Transactions cannot be created unless `activeSession !== null`. The UI shows a prominent banner and CTA to open a new financial day.

@@ -134,3 +134,11 @@ The initial UI prototype and Supabase client/migration code exist, but migration
 **Tasks:** Remove dev mocks, security audit, EAS Android/iOS build profiles, environment management, production DB validation, deployment runbook.
 
 **Current status:** Not complete. No production build profiles or deployment runbook have been validated.
+
+### Critical Accounting Addendum — 2026-12-31
+- Active transaction types are Withdrawal and Deposit only.
+- Received Withdrawal updates completed outgoing and account/drawer balances.
+- Pending Withdrawal is an outstanding Debt with no completed movement.
+- Received Deposit updates completed incoming and account/drawer balances.
+- Pending Deposit is an outstanding Credit / Agenda with no completed movement.
+- Debt and Credit settlements are atomic, session-bound, duplicate-safe, audited, and ledger-backed.

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Smartphone, Zap } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowUpRight, Smartphone, Zap } from 'lucide-react-native';
 import { TransactionRecord } from '../../domain/types';
 import { useAppTheme } from '../../theme/ThemeContext';
 import { radii, spacing } from '../../theme/tokens';
@@ -20,12 +20,6 @@ export function TransactionListItem({
   const { colors, language, rowDir, textAlign, t } = useAppTheme();
 
   const typeConfig = {
-    transfer: {
-      icon: ArrowLeftRight,
-      color: colors.info,
-      bg: colors.infoSoft,
-      label: t('transfer'),
-    },
     withdrawal: {
       icon: ArrowUpRight,
       color: colors.danger,

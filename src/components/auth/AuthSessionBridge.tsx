@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
+import { AppState } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
+import { useQueryClient } from '@tanstack/react-query';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import { workspaceService } from '../../services/workspaceService';
@@ -10,15 +12,28 @@ import { supabaseApi } from '../../services/supabaseApi';
  * Restores the authenticated Supabase workspace and keeps it synchronized.
  */
 export function AuthSessionBridge() {
+  const queryClient = useQueryClient();
   const setWorkspace = useFinanceStore((s) => s.setWorkspace);
   const clearWorkspace = useFinanceStore((s) => s.clearWorkspace);
   const setAuthLoading = useFinanceStore((s) => s.setAuthLoading);
   const setAuthError = useFinanceStore((s) => s.setAuthError);
 
   useEffect(() => {
+    const appStateListener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void queryClient.invalidateQueries({ queryKey: ['outstanding-summary'] });
+        void queryClient.invalidateQueries({ queryKey: ['outstanding-transactions'] });
+        void queryClient.invalidateQueries({ queryKey: ['financial-report-summary'] });
+        if (isSupabaseConfigured && supabase && useFinanceStore.getState().isAuthenticated) {
+          void workspaceService.refreshCurrent().catch((error: unknown) => {
+            setAuthError(error instanceof Error ? error.message : String(error));
+          });
+        }
+      }
+    });
     if (!isSupabaseConfigured || !supabase) {
       clearWorkspace();
-      return;
+      return () => appStateListener.remove();
     }
     const client = supabase;
 
@@ -50,6 +65,7 @@ export function AuthSessionBridge() {
         'financial_sessions',
         'session_opening_balances',
         'transactions',
+        'transaction_settlements',
         'transaction_status_history',
         'transaction_adjustments',
         'commission_rules',
@@ -72,6 +88,13 @@ export function AuthSessionBridge() {
             ...(filter ? { filter } : {}),
           },
           () => {
+            if (table === 'transactions' || table === 'transaction_settlements') {
+              void queryClient.invalidateQueries({ queryKey: ['outstanding-summary'] });
+              void queryClient.invalidateQueries({ queryKey: ['outstanding-transactions'] });
+            }
+            if (table === 'transactions' || table === 'transaction_settlements') {
+              void queryClient.invalidateQueries({ queryKey: ['financial-report-summary'] });
+            }
             if (refreshTimer) clearTimeout(refreshTimer);
             refreshTimer = setTimeout(() => {
               refreshTimer = null;
@@ -175,9 +198,10 @@ export function AuthSessionBridge() {
       mounted = false;
       requestId += 1;
       stopRealtime();
+      appStateListener.remove();
       listener.subscription.unsubscribe();
     };
-  }, [clearWorkspace, setAuthError, setAuthLoading, setWorkspace]);
+  }, [clearWorkspace, queryClient, setAuthError, setAuthLoading, setWorkspace]);
 
   return null;
 }

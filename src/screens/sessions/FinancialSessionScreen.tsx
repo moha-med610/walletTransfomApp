@@ -21,8 +21,15 @@ export function FinancialSessionScreen({ navigation }: Props) {
   const sessions = useFinanceStore((s) => s.sessions);
   const activeSession = useFinanceStore((s) => s.getActiveSession());
   const cashDrawerBalance = useFinanceStore((s) => s.cashDrawerBalance);
+  const suspendedDrawerDebtBalance = useFinanceStore((s) => s.suspendedDrawerDebtBalance);
+  const availableDrawerBalance = useFinanceStore((s) => s.availableDrawerBalance);
   const hasPermission = useFinanceStore((s) => s.hasPermission);
   const canManage = hasPermission('manage_sessions');
+  const canViewBalances = hasPermission('view_balances');
+  const wallets = useFinanceStore((s) => s.wallets);
+  const instaPayAccounts = useFinanceStore((s) => s.instaPayAccounts);
+  const grossWallets = wallets.reduce((sum, account) => sum + account.grossBalance, 0);
+  const grossInstaPay = instaPayAccounts.reduce((sum, account) => sum + account.grossBalance, 0);
 
   return (
     <ScreenContainer>
@@ -51,13 +58,26 @@ export function FinancialSessionScreen({ navigation }: Props) {
             </View>
             <View style={styles.flex1}>
               <AppText variant="micro" color="rgba(255,255,255,0.75)" numberOfLines={1}>
-                {t('cashInDrawer')}
+                {t('grossDrawerBalance')}
               </AppText>
               <AppText variant="titleMedium" weight="bold" color="#FFFFFF" numeric numberOfLines={1}>
                 {formatCurrency(cashDrawerBalance, language)}
               </AppText>
             </View>
           </View>
+          {canViewBalances ? (
+            <View style={styles.balanceDetails}>
+              <AppText variant="micro" color="rgba(255,255,255,0.9)" numeric>
+                {t('availableDrawerBalance')}: {formatCurrency(availableDrawerBalance, language)} · {t('suspendedDebtBalance')}: {formatCurrency(suspendedDrawerDebtBalance, language)}
+              </AppText>
+              <AppText variant="micro" color="rgba(255,255,255,0.9)" numeric>
+                {t('grossWalletBalance')}: {formatCurrency(grossWallets, language)}
+              </AppText>
+              <AppText variant="micro" color="rgba(255,255,255,0.9)" numeric>
+                {t('instapayBalance')}: {formatCurrency(grossInstaPay, language)}
+              </AppText>
+            </View>
+          ) : null}
         </AppCard>
       ) : (
         <AppCard tone="warning" style={styles.closedCard}>
@@ -139,6 +159,7 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(255,255,255,0.2)',
     justifyContent: 'space-between',
   },
+  balanceDetails: { marginTop: spacing.sm, gap: 4 },
   closedCard: { padding: spacing.xl },
   actionGap: { marginTop: spacing.md },
   sectionTitle: { marginTop: spacing.xl, marginBottom: spacing.sm },

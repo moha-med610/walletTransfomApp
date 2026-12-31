@@ -21,6 +21,8 @@ export type RootStackParamList = {
   Notifications: undefined;
   CreateTransaction: { defaultType?: TransactionType; defaultService?: ServiceType } | undefined;
   TransactionDetails: { transactionId: string };
+  DebtDetails: undefined;
+  CreditDetails: undefined;
   EditTransaction: { transactionId: string };
   AccountForm: { accountType: 'wallet' | 'instapay'; accountId?: string };
   AccountDetails: { accountType: 'wallet' | 'instapay'; accountId: string };

@@ -43,6 +43,13 @@ export function SettingsScreen() {
   const hasPermission = useFinanceStore((s) => s.hasPermission);
 
   const ChevronIcon = isRTL ? ChevronLeft : ChevronRight;
+  const handleLogout = async () => {
+    try {
+      await authService.signOut();
+    } catch (error) {
+      Alert.alert(t('error'), error instanceof Error ? error.message : String(error));
+    }
+  };
 
   return (
     <ScreenContainer>
@@ -173,11 +180,7 @@ export function SettingsScreen() {
         label={t('logout')}
         variant="danger"
         leftIcon={<LogOut size={18} color="#FFFFFF" />}
-        onPress={() => {
-          void authService.signOut().catch((error: unknown) => {
-            Alert.alert(t('error'), error instanceof Error ? error.message : String(error));
-          });
-        }}
+        onPress={handleLogout}
         fullWidth
         size="lg"
         style={styles.logoutBtn}

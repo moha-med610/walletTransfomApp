@@ -27,6 +27,9 @@ interface FinanceStoreState {
   notifications: AppNotification[];
   commissionRules: CommissionRulesConfig;
   cashDrawerBalance: number;
+  suspendedDrawerDebtBalance: number;
+  availableDrawerBalance: number;
+  cashDrawerLedgerBalance: number | null;
   getCurrentUser: () => UserAccount;
   getActiveSession: () => FinancialSession | null;
   hasPermission: (permission: PermissionKey) => boolean;
@@ -58,6 +61,9 @@ const EMPTY_WORKSPACE = {
   notifications: [],
   commissionRules: DEFAULT_COMMISSION_RULES,
   cashDrawerBalance: 0,
+  suspendedDrawerDebtBalance: 0,
+  availableDrawerBalance: 0,
+  cashDrawerLedgerBalance: null,
 };
 
 export const useFinanceStore = create<FinanceStoreState>()((set, get) => ({

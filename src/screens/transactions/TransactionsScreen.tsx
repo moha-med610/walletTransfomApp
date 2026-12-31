@@ -1,8 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Plus, Receipt, Search } from 'lucide-react-native';
+import { Download, Plus, Receipt, Search } from 'lucide-react-native';
 import { RootStackParamList } from '../../navigation/types';
 import { ServiceType, TransactionType } from '../../domain/types';
 import { useAppTheme } from '../../theme/ThemeContext';
@@ -16,24 +16,71 @@ import { EmptyState } from '../../components/feedback/FeedbackComponents';
 import { AppButton } from '../../components/ui/AppButton';
 import { AppText } from '../../components/ui/AppText';
 import { radii, spacing } from '../../theme/tokens';
+import { createTransactionPdfReport } from '../../domain/transactionPdfReport';
+import { exportTransactionsPdfReport } from '../../services/reportExportService';
 
 export function TransactionsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { colors, t, isRTL, rowDir } = useAppTheme();
+  const { colors, t, isRTL, rowDir, language } = useAppTheme();
   const transactions = useFinanceStore((s) => s.transactions);
 
   const [tab, setTab] = useState<'all' | 'pending'>('all');
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | TransactionType>('all');
   const [serviceFilter, setServiceFilter] = useState<'all' | ServiceType>('all');
+  const [exportingPdf, setExportingPdf] = useState(false);
+
+  const exportPdf = async () => {
+    setExportingPdf(true);
+    try {
+      const report = createTransactionPdfReport(
+        transactions,
+        language,
+        {
+          title: t('transactionReportTitle'),
+          scopeLabel: t('allTransactions'),
+          transactionCountLabel: t('transactionCountLabel'),
+          totalDepositsLabel: t('totalDepositsLabel'),
+          totalWithdrawalsLabel: t('totalWithdrawalsLabel'),
+          transactionIdLabel: t('transactionIdLabel'),
+          customerNameLabel: t('customerName'),
+          transactionTypeLabel: t('transactionTypeLabel'),
+          transactionAmountLabel: t('transactionAmountLabel'),
+          transactionAccountLabel: t('transactionAccountLabel'),
+          transactionDateLabel: t('transactionDateLabel'),
+          transactionTimeLabel: t('transactionTimeLabel'),
+          transactionStatusLabel: t('transactionStatusLabel'),
+          transactionNotesLabel: t('transactionNotesLabel'),
+          debtLabel: t('debtStatusNotReceived'),
+          creditLabel: t('creditStatusNotReceived'),
+          debtSettlementLabel: t('debtSettlementReport'),
+          creditCollectionLabel: t('creditCollectionReport'),
+          settlementStatusLabel: t('settlementStatusLabel'),
+          serviceLabel: (service) => t(service),
+          typeLabel: (type) => t(type),
+          statusLabel: (status) => t(status),
+        }
+      );
+      await exportTransactionsPdfReport(report);
+      Alert.alert(t('success'), t('pdfReportExported'));
+    } catch (error) {
+      Alert.alert(t('exportFailed'), error instanceof Error ? error.message : String(error));
+    } finally {
+      setExportingPdf(false);
+    }
+  };
 
   const pendingCount = useMemo(
-    () => transactions.filter((tx) => tx.status === 'not_received_cash').length,
+    () => transactions.filter((tx) =>
+      tx.status === 'not_received_cash'
+      && (tx.transactionType === 'withdrawal' || tx.transactionType === 'deposit')
+    ).length,
     [transactions]
   );
 
   const filtered = useMemo(() => {
     return transactions.filter((tx) => {
+      if (tx.transactionType !== 'withdrawal' && tx.transactionType !== 'deposit') return false;
       if (tab === 'pending' && tx.status !== 'not_received_cash') return false;
       if (typeFilter !== 'all' && tx.transactionType !== typeFilter) return false;
       if (serviceFilter !== 'all' && tx.serviceType !== serviceFilter) return false;
@@ -63,6 +110,17 @@ export function TransactionsScreen() {
         }
       />
 
+      <View style={styles.exportRow}>
+        <AppButton
+          label={t('exportPdf')}
+          size="sm"
+          variant="outline"
+          leftIcon={<Download size={16} color={colors.success} />}
+          onPress={() => void exportPdf()}
+          loading={exportingPdf}
+        />
+      </View>
+
       <SegmentedControl
         value={tab}
         onChange={setTab}
@@ -70,7 +128,7 @@ export function TransactionsScreen() {
           { value: 'all', label: t('allTransactions') },
           {
             value: 'pending',
-            label: `${t('pendingTransfers')}${pendingCount > 0 ? ` (${pendingCount})` : ''}`,
+            label: `${t('outstandingCount')}${pendingCount > 0 ? ` (${pendingCount})` : ''}`,
           },
         ]}
       />
@@ -90,7 +148,7 @@ export function TransactionsScreen() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={[styles.chipsRow, { flexDirection: isRTL ? 'row-reverse' : 'row' }]}
       >
-        {(['all', 'transfer', 'withdrawal', 'deposit'] as const).map((item) => {
+        {(['all', 'withdrawal', 'deposit'] as const).map((item) => {
           const active = typeFilter === item;
           return (
             <Pressable
@@ -178,6 +236,10 @@ export function TransactionsScreen() {
 }
 
 const styles = StyleSheet.create({
+  exportRow: {
+    alignItems: 'flex-end',
+    margin: spacing.md,
+  },
   searchWrap: {
     marginTop: spacing.md,
   },

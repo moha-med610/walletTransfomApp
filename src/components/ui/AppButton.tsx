@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View, ViewStyle } from 'react-native';
 import { useAppTheme } from '../../theme/ThemeContext';
 import { radii, spacing } from '../../theme/tokens';
@@ -6,7 +6,7 @@ import { AppText } from './AppText';
 
 export interface AppButtonProps {
   label: string;
-  onPress: () => void;
+  onPress: () => void | Promise<unknown>;
   variant?: 'primary' | 'secondary' | 'outline' | 'danger' | 'ghost';
   size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
@@ -30,8 +30,27 @@ export function AppButton({
   style,
 }: AppButtonProps) {
   const { colors, rowDir } = useAppTheme();
+  const [pressing, setPressing] = useState(false);
+  const pressingRef = useRef(false);
 
-  const isDisabled = disabled || loading;
+  const isLoading = loading || pressing;
+  const isDisabled = disabled || isLoading;
+
+  const handlePress = async () => {
+    if (isDisabled || pressingRef.current) return;
+
+    const result = onPress();
+    if (!result || typeof result.then !== 'function') return;
+
+    pressingRef.current = true;
+    setPressing(true);
+    try {
+      await result;
+    } finally {
+      pressingRef.current = false;
+      setPressing(false);
+    }
+  };
 
   const bgMap = {
     primary: colors.primary,
@@ -62,8 +81,10 @@ export function AppButton({
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={handlePress}
       disabled={isDisabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: isDisabled, busy: isLoading }}
       style={[
         styles.base,
         {
@@ -79,23 +100,19 @@ export function AppButton({
         style,
       ]}
     >
-      {loading ? (
-        <ActivityIndicator size="small" color={textColorMap[variant]} />
-      ) : (
-        <View style={[styles.content, { flexDirection: rowDir }]}>
-          {leftIcon}
-          <AppText
-            variant={size === 'sm' ? 'caption' : 'bodyLarge'}
-            weight="semiBold"
-            color={textColorMap[variant]}
-            align="center"
-            numberOfLines={1}
-          >
-            {label}
-          </AppText>
-          {rightIcon}
-        </View>
-      )}
+      <View style={[styles.content, { flexDirection: rowDir }]}>
+        {isLoading ? <ActivityIndicator size="small" color={textColorMap[variant]} /> : leftIcon}
+        <AppText
+          variant={size === 'sm' ? 'caption' : 'bodyLarge'}
+          weight="semiBold"
+          color={textColorMap[variant]}
+          align="center"
+          numberOfLines={1}
+        >
+          {label}
+        </AppText>
+        {isLoading ? null : rightIcon}
+      </View>
     </Pressable>
   );
 }

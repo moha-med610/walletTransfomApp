@@ -22,7 +22,7 @@ export function SecuritySettingsScreen({ navigation }: Props) {
 
   const items = [
     { key: 'pushNotifications' as const, label: t('pushNotifications'), val: pushNotifications },
-    { key: 'pendingAlerts' as const, label: t('pendingAlerts'), val: pendingAlerts },
+    { key: 'pendingAlerts' as const, label: t('outstandingAlerts'), val: pendingAlerts },
     { key: 'sessionReminders' as const, label: t('sessionReminders'), val: sessionReminders },
     { key: 'biometricLock' as const, label: t('biometricLock'), val: biometricLock },
   ];

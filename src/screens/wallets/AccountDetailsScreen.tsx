@@ -82,10 +82,10 @@ export function AccountDetailsScreen({ navigation, route }: Props) {
           tone={account.isActive ? 'success' : 'neutral'}
         />
         <AppText variant="caption" color="rgba(255,255,255,0.85)" style={{ marginTop: spacing.xs }}>
-          {t('currentBalance')}
+          {t('grossWalletBalance')}
         </AppText>
         <AppText variant="hero" color="#FFFFFF" numeric>
-          {formatCurrency(account.currentBalance, language)}
+          {formatCurrency(account.grossBalance, language)}
         </AppText>
         <AppText variant="micro" color="rgba(255,255,255,0.82)">
           {t('openingBalance')}: {formatCurrency(account.openingBalance, language)}

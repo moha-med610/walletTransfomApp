@@ -31,7 +31,7 @@ interface FormValues {
   customerName?: string;
   customerPhone?: string;
   amount: string;
-  transferStatus?: 'received_cash' | 'not_received_cash';
+  transactionStatus: 'received_cash' | 'not_received_cash';
   overrideReason?: string;
   notes?: string;
 }
@@ -42,11 +42,13 @@ export function CreateTransactionScreen({ navigation, route }: Props) {
   const wallets = useFinanceStore((s) => s.wallets);
   const instaPayAccounts = useFinanceStore((s) => s.instaPayAccounts);
   const commissionRules = useFinanceStore((s) => s.commissionRules);
+  const availableDrawerBalance = useFinanceStore((s) => s.availableDrawerBalance);
+  const suspendedDrawerDebtBalance = useFinanceStore((s) => s.suspendedDrawerDebtBalance);
   const createTxMutation = useCreateTransactionMutation();
   const hasPermission = useFinanceStore((s) => s.hasPermission);
 
   const canOverride = hasPermission('override_commission');
-  const defaultType = route.params?.defaultType ?? 'transfer';
+  const defaultType = route.params?.defaultType ?? 'withdrawal';
   const defaultService = route.params?.defaultService ?? 'wallet';
 
   const activeWallets = useMemo(() => wallets.filter((w) => w.isActive), [wallets]);
@@ -76,7 +78,7 @@ export function CreateTransactionScreen({ navigation, route }: Props) {
       customerName: '',
       customerPhone: '',
       amount: '',
-      transferStatus: 'received_cash',
+      transactionStatus: 'received_cash',
       overrideReason: '',
       notes: '',
     },
@@ -86,9 +88,10 @@ export function CreateTransactionScreen({ navigation, route }: Props) {
   const transactionType = watch('transactionType');
   const amountStr = watch('amount');
   const selectedAccountId = watch('accountId');
-  const transferStatus = watch('transferStatus') ?? 'received_cash';
+  const transactionStatus = watch('transactionStatus');
 
   const accountOptions = serviceType === 'wallet' ? activeWallets : activeInsta;
+  const selectedAccount = accountOptions.find((account) => account.id === selectedAccountId);
 
   useEffect(() => {
     if (!accountOptions.some((a) => a.id === selectedAccountId)) {
@@ -112,8 +115,6 @@ export function CreateTransactionScreen({ navigation, route }: Props) {
     [transactionType, numericAmount, finalCommission]
   );
 
-  const isTransfer = transactionType === 'transfer';
-
   const onValidated = (data: FormValues) => {
     if (!activeSession) {
       Alert.alert(t('noSessionErrorTitle'), t('noSessionErrorBody'));
@@ -121,6 +122,30 @@ export function CreateTransactionScreen({ navigation, route }: Props) {
     }
     if (overrideEnabled && (!data.overrideReason || data.overrideReason.trim().length < 2)) {
       Alert.alert(t('warning'), t('overrideReasonPlaceholder'));
+      return;
+    }
+    if (
+      data.transactionType === 'deposit' &&
+      selectedAccount &&
+      Number(data.amount) > selectedAccount.grossBalance
+    ) {
+      Alert.alert(t('error'), t('insufficientAvailableBalance'));
+      return;
+    }
+    if (
+      data.transactionType === 'withdrawal' &&
+      data.transactionStatus === 'not_received_cash' &&
+      Number(data.amount) > availableDrawerBalance
+    ) {
+      Alert.alert(t('error'), t('insufficientAvailableDrawerBalance'));
+      return;
+    }
+    if (
+      data.transactionType === 'withdrawal' &&
+      data.transactionStatus === 'received_cash' &&
+      summary.netAmount > availableDrawerBalance
+    ) {
+      Alert.alert(t('error'), t('insufficientAvailableDrawerBalance'));
       return;
     }
     setPendingSubmitData(data);
@@ -131,36 +156,36 @@ export function CreateTransactionScreen({ navigation, route }: Props) {
     if (!pendingSubmitData || submitting) return;
     setSubmitting(true);
 
-    const status =
-      pendingSubmitData.transactionType === 'transfer'
-        ? pendingSubmitData.transferStatus ?? 'received_cash'
-        : 'completed';
+    try {
+      const status = pendingSubmitData.transactionStatus;
+      const res = await createTxMutation.mutateAsync({
+        serviceType: pendingSubmitData.serviceType,
+        transactionType: pendingSubmitData.transactionType,
+        accountId: pendingSubmitData.accountId,
+        customerName: pendingSubmitData.customerName?.trim() || null,
+        customerPhone: pendingSubmitData.customerPhone?.trim() || null,
+        amount: Number(pendingSubmitData.amount),
+        calculatedCommission: autoCommission,
+        commission: finalCommission,
+        commissionOverridden: overrideEnabled && finalCommission !== autoCommission,
+        commissionOverrideReason: overrideEnabled ? pendingSubmitData.overrideReason ?? null : null,
+        status,
+        notes: pendingSubmitData.notes?.trim() || null,
+      });
 
-    const res = await createTxMutation.mutateAsync({
-      serviceType: pendingSubmitData.serviceType,
-      transactionType: pendingSubmitData.transactionType,
-      accountId: pendingSubmitData.accountId,
-      customerName: pendingSubmitData.customerName?.trim() || null,
-      customerPhone: pendingSubmitData.customerPhone?.trim() || null,
-      amount: Number(pendingSubmitData.amount),
-      calculatedCommission: autoCommission,
-      commission: finalCommission,
-      commissionOverridden: overrideEnabled && finalCommission !== autoCommission,
-      commissionOverrideReason: overrideEnabled ? pendingSubmitData.overrideReason ?? null : null,
-      status,
-      notes: pendingSubmitData.notes?.trim() || null,
-    });
-
-    setSubmitting(false);
-    setConfirmOpen(false);
-
-    if (res.ok) {
-      navigation.goBack();
-      if (res.warning) {
-        Alert.alert(t('success'), res.warning);
+      if (res.ok) {
+        setConfirmOpen(false);
+        navigation.goBack();
+        if (res.warning) {
+          Alert.alert(t('success'), res.warning);
+        }
+      } else {
+        Alert.alert(t('error'), res.error ?? t('noSessionErrorBody'));
       }
-    } else {
-      Alert.alert(t('error'), res.error ?? t('noSessionErrorBody'));
+    } catch (error) {
+      Alert.alert(t('error'), error instanceof Error ? error.message : String(error));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -250,7 +275,6 @@ export function CreateTransactionScreen({ navigation, route }: Props) {
             value={transactionType}
             onChange={(v) => setValue('transactionType', v)}
             options={[
-              { value: 'transfer', label: t('transfer') },
               { value: 'withdrawal', label: t('withdrawal') },
               { value: 'deposit', label: t('deposit') },
             ]}
@@ -285,7 +309,7 @@ export function CreateTransactionScreen({ navigation, route }: Props) {
                       {acc.name}
                     </AppText>
                     <AppText variant="caption" color={colors.textSecondary} numeric>
-                      {formatCurrency(acc.currentBalance, language)}
+                      {t('grossWalletBalance')}: {formatCurrency(acc.grossBalance, language)}
                     </AppText>
                   </View>
                   {selected ? <CheckCircle2 size={18} color={colors.primary} /> : null}
@@ -293,6 +317,9 @@ export function CreateTransactionScreen({ navigation, route }: Props) {
               );
             })}
           </View>
+          <AppText variant="caption" color={colors.textSecondary} numeric>
+            {t('availableDrawerBalance')}: {formatCurrency(availableDrawerBalance, language)} · {t('suspendedDebtBalance')}: {formatCurrency(suspendedDrawerDebtBalance, language)}
+          </AppText>
         </View>
 
         {/* Amount */}
@@ -311,10 +338,10 @@ export function CreateTransactionScreen({ navigation, route }: Props) {
           )}
         />
 
-        {/* Customer Info — Required for Transfer, Optional for Withdrawal/Deposit */}
+        {/* Customer name is required for pending transactions. */}
         <AppCard style={styles.customerCard}>
-          <AppText variant="caption" weight="bold" color={isTransfer ? colors.primary : colors.textSecondary}>
-            {isTransfer ? t('requiredForTransfer') : t('optionalForType')}
+          <AppText variant="caption" weight="bold" color={colors.textSecondary}>
+            {transactionStatus === 'not_received_cash' ? t('customerNameRequiredForPending') : t('optionalForType')}
           </AppText>
 
           <Controller
@@ -325,8 +352,8 @@ export function CreateTransactionScreen({ navigation, route }: Props) {
                 label={t('customerName')}
                 value={value}
                 onChangeText={onChange}
-                requiredBadge={isTransfer}
-                optionalBadge={!isTransfer}
+                requiredBadge={transactionStatus === 'not_received_cash'}
+                optionalBadge={transactionStatus !== 'not_received_cash'}
                 leftIcon={<User size={18} color={colors.textMuted} />}
                 error={errors.customerName ? t(`val_${errors.customerName.message}` as any) : undefined}
               />
@@ -343,8 +370,7 @@ export function CreateTransactionScreen({ navigation, route }: Props) {
                 onChangeText={onChange}
                 keyboardType="phone-pad"
                 placeholder="010xxxxxxxx"
-                requiredBadge={isTransfer}
-                optionalBadge={!isTransfer}
+                optionalBadge
                 leftIcon={<Phone size={18} color={colors.textMuted} />}
                 error={errors.customerPhone ? t(`val_${errors.customerPhone.message}` as any) : undefined}
               />
@@ -352,22 +378,25 @@ export function CreateTransactionScreen({ navigation, route }: Props) {
           />
         </AppCard>
 
-        {/* Transfer Status */}
-        {isTransfer ? (
+        <View>
           <View style={styles.fieldBlock}>
             <AppText variant="caption" weight="semiBold" color={colors.textSecondary}>
               {t('status')}
             </AppText>
             <SegmentedControl
-              value={transferStatus}
-              onChange={(v) => setValue('transferStatus', v)}
+              value={transactionStatus}
+              onChange={(v) => setValue('transactionStatus', v)}
               options={[
                 { value: 'received_cash', label: t('received_cash') },
-                { value: 'not_received_cash', label: t('not_received_cash') },
+                { value: 'not_received_cash', label:
+                  transactionType === 'withdrawal'
+                    ? t('debtStatusNotReceived')
+                    : t('creditStatusNotReceived')
+                },
               ]}
             />
           </View>
-        ) : null}
+        </View>
 
         {/* Commission Card & Override */}
         <AppCard>

@@ -12,9 +12,9 @@ import { AppCard } from '../../components/ui/AppCard';
 import { AppText } from '../../components/ui/AppText';
 import { AppButton } from '../../components/ui/AppButton';
 import { SegmentedControl } from '../../components/ui/SegmentedControl';
-import { EmptyState } from '../../components/feedback/FeedbackComponents';
+import { EmptyState, ScreenSkeleton } from '../../components/feedback/FeedbackComponents';
 import { spacing } from '../../theme/tokens';
-import { useLedgerQuery } from '../../hooks/useFinancialQueries';
+import { useFinancialReportSummaryQuery } from '../../hooks/useFinancialQueries';
 import {
   exportCsvReport,
   exportPdfReport,
@@ -29,91 +29,67 @@ export function ReportsScreen() {
   const wallets = useFinanceStore((s) => s.wallets);
   const instaPay = useFinanceStore((s) => s.instaPayAccounts);
   const cashDrawerBalance = useFinanceStore((s) => s.cashDrawerBalance);
-  const transactions = useFinanceStore((s) => s.transactions);
+  const suspendedDrawerDebtBalance = useFinanceStore((s) => s.suspendedDrawerDebtBalance);
+  const availableDrawerBalance = useFinanceStore((s) => s.availableDrawerBalance);
+  const cashDrawerLedgerBalance = useFinanceStore((s) => s.cashDrawerLedgerBalance);
   const activeSession = useFinanceStore((s) => s.getActiveSession());
-  const ledgerQuery = useLedgerQuery(hasPermission('view_reports'));
   const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
 
   const [scope, setScope] = useState<'today' | 'all'>('today');
   const [serviceFilter, setServiceFilter] = useState<'all' | ServiceType>('all');
+  const reportQuery = useFinancialReportSummaryQuery({
+    sessionId: scope === 'today' ? activeSession?.id ?? null : null,
+    serviceType: serviceFilter === 'all' ? null : serviceFilter,
+    allSessions: scope === 'all',
+    enabled: hasPermission('view_reports'),
+  });
+  const reportData = reportQuery.data;
 
-  const report = useMemo(() => {
-    const filtered = transactions.filter((tx) => {
-      if (tx.status === 'cancelled') return false;
-      if (serviceFilter !== 'all' && tx.serviceType !== serviceFilter) return false;
-      if (scope === 'today' && activeSession) {
-        return tx.sessionId === activeSession.id || tx.receivedSessionId === activeSession.id;
-      }
-      return true;
-    });
-
-    const transfers = filtered.filter((tx) => tx.transactionType === 'transfer');
-    const receivedTransfers = transfers.filter((tx) => tx.status === 'received_cash');
-    const pendingTransfers = transactions.filter((tx) => tx.status === 'not_received_cash');
-    const withdrawals = filtered.filter((tx) => tx.transactionType === 'withdrawal');
-    const deposits = filtered.filter((tx) => tx.transactionType === 'deposit');
-
-    const realized = filtered.filter((tx) => tx.status !== 'not_received_cash');
-    const commWithdrawal = realized
-      .filter((tx) => tx.transactionType === 'withdrawal')
-      .reduce((s, x) => s + x.commission, 0);
-    const commDeposit = realized
-      .filter((tx) => tx.transactionType === 'deposit')
-      .reduce((s, x) => s + x.commission, 0);
-    const commTransfer = realized
-      .filter((tx) => tx.transactionType === 'transfer')
-      .reduce((s, x) => s + x.commission, 0);
-
-    let incoming = 0;
-    let outgoing = 0;
-    realized.forEach((tx) => {
-      if (tx.transactionType === 'withdrawal') {
-        incoming += tx.amount;
-        outgoing += Math.max(0, tx.amount - tx.commission);
-      } else {
-        incoming += tx.amount + tx.commission;
-        outgoing += tx.amount;
-      }
-    });
-
-    return {
-      totalWallets: roundMoney(wallets.filter((w) => w.isActive).reduce((s, w) => s + w.currentBalance, 0)),
-      totalInsta: roundMoney(instaPay.filter((a) => a.isActive).reduce((s, a) => s + a.currentBalance, 0)),
-      totalTransfersAmt: roundMoney(transfers.reduce((s, x) => s + x.amount, 0)),
-      receivedTransfersAmt: roundMoney(receivedTransfers.reduce((s, x) => s + x.amount, 0)),
-      pendingTransfersAmt: roundMoney(pendingTransfers.reduce((s, x) => s + x.amount, 0)),
-      totalWithdrawalsAmt: roundMoney(withdrawals.reduce((s, x) => s + x.amount, 0)),
-      totalDepositsAmt: roundMoney(deposits.reduce((s, x) => s + x.amount, 0)),
-      incoming: roundMoney(incoming),
-      outgoing: roundMoney(outgoing),
-      commWithdrawal: roundMoney(commWithdrawal),
-      commDeposit: roundMoney(commDeposit),
-      commTransfer: roundMoney(commTransfer),
-      totalCommissions: roundMoney(commWithdrawal + commDeposit + commTransfer),
-    };
-  }, [transactions, wallets, instaPay, scope, serviceFilter, activeSession]);
+  const balances = useMemo(() => ({
+    totalWallets: roundMoney(wallets.reduce((sum, account) => sum + account.grossBalance, 0)),
+    totalInsta: roundMoney(instaPay.reduce((sum, account) => sum + account.grossBalance, 0)),
+  }), [wallets, instaPay]);
 
   const verification = useMemo(() => {
-    const totals = verifyReportTotals(report);
-    if (!ledgerQuery.data) return totals;
+    if (!reportData) return { valid: false, issues: [t('error')] };
+    const totals = verifyReportTotals({
+      commWithdrawal: reportData.withdrawalCommissions,
+      commDeposit: reportData.depositCommissions,
+      totalCommissions: reportData.totalCommissions,
+      incoming: reportData.cashIn,
+      outgoing: reportData.cashOut,
+    });
+    const ledgerSnapshots = [
+      {
+        account_type: 'cash_drawer',
+        account_id: null,
+        balance_after: cashDrawerLedgerBalance,
+      },
+      ...wallets.map((wallet) => ({
+        account_type: 'wallet',
+        account_id: wallet.id,
+        balance_after: wallet.ledgerBalance,
+      })),
+      ...instaPay.map((account) => ({
+        account_type: 'instapay',
+        account_id: account.id,
+        balance_after: account.ledgerBalance,
+      })),
+    ];
 
     const ledgerChecks = [
-      verifyLedgerBalance(ledgerQuery.data, 'cash_drawer', [
+      verifyLedgerBalance(ledgerSnapshots, 'cash_drawer', [
         { accountId: null, balance: cashDrawerBalance },
       ]),
       verifyLedgerBalance(
-        ledgerQuery.data,
+        ledgerSnapshots,
         'wallet',
-        wallets
-          .filter((wallet) => wallet.isActive)
-          .map((wallet) => ({ accountId: wallet.id, balance: wallet.currentBalance }))
+        wallets.map((wallet) => ({ accountId: wallet.id, balance: wallet.grossBalance }))
       ),
       verifyLedgerBalance(
-        ledgerQuery.data,
+        ledgerSnapshots,
         'instapay',
-        instaPay
-          .filter((account) => account.isActive)
-          .map((account) => ({ accountId: account.id, balance: account.currentBalance }))
+        instaPay.map((account) => ({ accountId: account.id, balance: account.grossBalance }))
       ),
     ];
     return {
@@ -123,35 +99,53 @@ export function ReportsScreen() {
         ...ledgerChecks.flatMap((check) => check.issues),
       ],
     };
-  }, [report, ledgerQuery.data, cashDrawerBalance, wallets, instaPay]);
+  }, [reportData, cashDrawerLedgerBalance, cashDrawerBalance, wallets, instaPay, t]);
 
-  const buildExportData = (): ReportExportData => ({
-    title: t('reportsTitle'),
-    generatedAt: new Date().toISOString(),
-    scopeLabel: scope === 'today' ? t('dailyReport') : t('allDates'),
-    serviceLabel:
-      serviceFilter === 'all'
-        ? t('all')
-        : serviceFilter === 'wallet'
-          ? t('wallet')
-          : t('instapay'),
-    metrics: [
-      { label: t('cashInDrawer'), value: formatCurrency(cashDrawerBalance, language) },
-      { label: t('totalWalletBalances'), value: formatCurrency(report.totalWallets, language) },
-      { label: t('instapayBalance'), value: formatCurrency(report.totalInsta, language) },
-      { label: t('totalTransfers'), value: formatCurrency(report.totalTransfersAmt, language) },
-      { label: t('receivedTransfers'), value: formatCurrency(report.receivedTransfersAmt, language) },
-      { label: t('pendingTransfers'), value: formatCurrency(report.pendingTransfersAmt, language) },
-      { label: t('totalWithdrawals'), value: formatCurrency(report.totalWithdrawalsAmt, language) },
-      { label: t('totalDeposits'), value: formatCurrency(report.totalDepositsAmt, language) },
-      { label: t('totalIncoming'), value: formatCurrency(report.incoming, language) },
-      { label: t('totalOutgoing'), value: formatCurrency(report.outgoing, language) },
-      { label: t('withdrawalCommissions'), value: formatCurrency(report.commWithdrawal, language) },
-      { label: t('depositCommissions'), value: formatCurrency(report.commDeposit, language) },
-      { label: t('transferCommissions'), value: formatCurrency(report.commTransfer, language) },
-      { label: t('totalCommissions'), value: formatCurrency(report.totalCommissions, language) },
-    ],
-  });
+  const report = reportData
+    ? {
+        ...balances,
+        totalDebtAmt: reportData.totalDebt,
+        totalCreditAmt: reportData.totalCredit,
+        totalWithdrawalsAmt: reportData.totalWithdrawals,
+        totalDepositsAmt: reportData.totalDeposits,
+        incoming: reportData.cashIn,
+        outgoing: reportData.cashOut,
+        commWithdrawal: reportData.withdrawalCommissions,
+        commDeposit: reportData.depositCommissions,
+        totalCommissions: reportData.totalCommissions,
+      }
+    : null;
+
+  const buildExportData = (): ReportExportData => {
+    if (!report) throw new Error(t('error'));
+    return {
+      title: t('reportsTitle'),
+      generatedAt: new Date().toISOString(),
+      scopeLabel: scope === 'today' ? t('dailyReport') : t('allDates'),
+      serviceLabel:
+        serviceFilter === 'all'
+          ? t('all')
+          : serviceFilter === 'wallet'
+            ? t('wallet')
+            : t('instapay'),
+      metrics: [
+        { label: t('grossDrawerBalance'), value: formatCurrency(cashDrawerBalance, language) },
+        { label: t('suspendedDebtBalance'), value: formatCurrency(suspendedDrawerDebtBalance, language) },
+        { label: t('availableDrawerBalance'), value: formatCurrency(availableDrawerBalance, language) },
+        { label: t('grossWalletBalance'), value: formatCurrency(report.totalWallets, language) },
+        { label: t('instapayBalance'), value: formatCurrency(report.totalInsta, language) },
+        { label: t('totalDebt'), value: formatCurrency(report.totalDebtAmt, language) },
+        { label: t('totalCredit'), value: formatCurrency(report.totalCreditAmt, language) },
+        { label: t('totalWithdrawals'), value: formatCurrency(report.totalWithdrawalsAmt, language) },
+        { label: t('totalDeposits'), value: formatCurrency(report.totalDepositsAmt, language) },
+        { label: t('totalIncoming'), value: formatCurrency(report.incoming, language) },
+        { label: t('totalOutgoing'), value: formatCurrency(report.outgoing, language) },
+        { label: t('withdrawalCommissions'), value: formatCurrency(report.commWithdrawal, language) },
+        { label: t('depositCommissions'), value: formatCurrency(report.commDeposit, language) },
+        { label: t('totalCommissions'), value: formatCurrency(report.totalCommissions, language) },
+      ],
+    };
+  };
 
   const handleCsvExport = async () => {
     if (!verification.valid) {
@@ -192,6 +186,23 @@ export function ReportsScreen() {
           title={t('reportsTitle')}
           description={t('reportsRestricted')}
         />
+      </ScreenContainer>
+    );
+  }
+
+  if (reportQuery.isLoading) {
+    return <ScreenSkeleton variant="report" />;
+  }
+  if (reportQuery.isError || !report) {
+    return (
+      <ScreenContainer>
+        <ScreenHeader title={t('reportsTitle')} />
+        <EmptyState
+          icon={<ShieldAlert size={28} color={colors.danger} />}
+          title={t('error')}
+          description={reportQuery.error instanceof Error ? reportQuery.error.message : t('error')}
+        />
+        <AppButton label={t('retry')} onPress={() => void reportQuery.refetch()} />
       </ScreenContainer>
     );
   }
@@ -238,8 +249,10 @@ export function ReportsScreen() {
         <AppText variant="titleMedium" weight="bold">
           {t('financialBalances')}
         </AppText>
-        <MetricRow label={t('cashInDrawer')} value={formatCurrency(cashDrawerBalance, language)} rowDir={rowDir} />
-        <MetricRow label={t('totalWalletBalances')} value={formatCurrency(report.totalWallets, language)} rowDir={rowDir} />
+        <MetricRow label={t('grossDrawerBalance')} value={formatCurrency(cashDrawerBalance, language)} rowDir={rowDir} />
+        <MetricRow label={t('suspendedDebtBalance')} value={formatCurrency(suspendedDrawerDebtBalance, language)} valueColor={colors.warning} rowDir={rowDir} />
+        <MetricRow label={t('availableDrawerBalance')} value={formatCurrency(availableDrawerBalance, language)} valueColor={colors.success} rowDir={rowDir} />
+        <MetricRow label={t('grossWalletBalance')} value={formatCurrency(report.totalWallets, language)} rowDir={rowDir} />
         <MetricRow label={t('instapayBalance')} value={formatCurrency(report.totalInsta, language)} rowDir={rowDir} />
       </AppCard>
 
@@ -248,9 +261,8 @@ export function ReportsScreen() {
         <AppText variant="titleMedium" weight="bold">
           {t('transactionStats')}
         </AppText>
-        <MetricRow label={t('totalTransfers')} value={formatCurrency(report.totalTransfersAmt, language)} rowDir={rowDir} />
-        <MetricRow label={t('receivedTransfers')} value={formatCurrency(report.receivedTransfersAmt, language)} valueColor={colors.success} rowDir={rowDir} />
-        <MetricRow label={t('pendingTransfers')} value={formatCurrency(report.pendingTransfersAmt, language)} valueColor={colors.warning} rowDir={rowDir} />
+        <MetricRow label={t('totalDebt')} value={formatCurrency(report.totalDebtAmt, language)} valueColor={colors.warning} rowDir={rowDir} />
+        <MetricRow label={t('totalCredit')} value={formatCurrency(report.totalCreditAmt, language)} valueColor={colors.primary} rowDir={rowDir} />
         <MetricRow label={t('totalWithdrawals')} value={formatCurrency(report.totalWithdrawalsAmt, language)} rowDir={rowDir} />
         <MetricRow label={t('totalDeposits')} value={formatCurrency(report.totalDepositsAmt, language)} rowDir={rowDir} />
         <MetricRow label={t('totalIncoming')} value={formatCurrency(report.incoming, language)} valueColor={colors.success} rowDir={rowDir} />
@@ -264,7 +276,6 @@ export function ReportsScreen() {
         </AppText>
         <MetricRow label={t('withdrawalCommissions')} value={formatCurrency(report.commWithdrawal, language)} rowDir={rowDir} />
         <MetricRow label={t('depositCommissions')} value={formatCurrency(report.commDeposit, language)} rowDir={rowDir} />
-        <MetricRow label={t('transferCommissions')} value={formatCurrency(report.commTransfer, language)} rowDir={rowDir} />
         <MetricRow label={t('totalCommissions')} value={formatCurrency(report.totalCommissions, language)} valueColor={colors.primary} rowDir={rowDir} />
       </AppCard>
 

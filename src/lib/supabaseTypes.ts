@@ -26,6 +26,7 @@ export interface OpenSessionRpcParams {
 }
 
 export interface CloseSessionRpcParams {
+  p_session_id: string;
   p_closing_cash_drawer: number;
   p_cash_adjustment_reason?: string | null;
   p_account_closings: {

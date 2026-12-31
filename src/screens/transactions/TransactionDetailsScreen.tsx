@@ -7,7 +7,7 @@ import { useAppTheme } from '../../theme/ThemeContext';
 import { useFinanceStore } from '../../store/useFinanceStore';
 import {
   useCancelTransactionMutation,
-  useMarkTransferReceivedMutation,
+  useSettleOutstandingTransactionMutation,
 } from '../../hooks/useFinancialQueries';
 import { formatCurrency, formatDateTimeCairo } from '../../utils/format';
 import { ScreenContainer } from '../../components/layout/ScreenContainer';
@@ -19,6 +19,7 @@ import { Badge } from '../../components/ui/Badge';
 import { AppInput } from '../../components/ui/AppInput';
 import { ConfirmModal } from '../../components/feedback/FeedbackComponents';
 import { spacing } from '../../theme/tokens';
+import { createFinancialIdempotencyKey } from '../../services/financialService';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TransactionDetails'>;
 
@@ -27,12 +28,15 @@ export function TransactionDetailsScreen({ navigation, route }: Props) {
   const tx = useFinanceStore((s) =>
     s.transactions.find((item) => item.id === route.params.transactionId)
   );
-  const markReceivedMutation = useMarkTransferReceivedMutation();
+  const settleMutation = useSettleOutstandingTransactionMutation();
   const cancelTxMutation = useCancelTransactionMutation();
   const hasPermission = useFinanceStore((s) => s.hasPermission);
 
   const [cancelModal, setCancelModal] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
+  const [settleModal, setSettleModal] = useState(false);
+  const [settlementAmount, setSettlementAmount] = useState('');
+  const [settlementIdempotencyKey, setSettlementIdempotencyKey] = useState('');
 
   if (!tx) {
     return (
@@ -51,11 +55,22 @@ export function TransactionDetailsScreen({ navigation, route }: Props) {
   }[tx.status];
 
   const handleMarkReceived = async () => {
-    const res = await markReceivedMutation.mutateAsync(tx.id);
+    const amount = Number(settlementAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > tx.remainingAmount) {
+      Alert.alert(t('error'), t('invalidSettlementAmount'));
+      return false;
+    }
+    const res = await settleMutation.mutateAsync({
+      transactionId: tx.id,
+      amount,
+      idempotencyKey: settlementIdempotencyKey,
+    });
     if (!res.ok) {
       Alert.alert(t('noSessionErrorTitle'), res.error ?? t('noSessionErrorBody'));
+      return false;
     } else {
       Alert.alert(t('success'), res.warning ?? t('markedReceivedSuccess'));
+      return true;
     }
   };
 
@@ -90,15 +105,24 @@ export function TransactionDetailsScreen({ navigation, route }: Props) {
         <AppText variant="caption" color="rgba(255,255,255,0.86)">
           {t(tx.transactionType)} • {t(tx.serviceType)} • {tx.accountName}
         </AppText>
+        {tx.settledAmount > 0 ? (
+          <AppText variant="caption" color="rgba(255,255,255,0.86)" numeric>
+            {t('outstandingAmount')}: {formatCurrency(tx.remainingAmount, language)}
+          </AppText>
+        ) : null}
       </AppCard>
 
-      {/* Primary Action for Pending Transfers */}
+      {/* Settlement action for pending debt or credit */}
       {tx.status === 'not_received_cash' ? (
         <View style={styles.actionGap}>
           <AppButton
             label={t('markAsReceived')}
             leftIcon={<CheckCircle2 size={18} color="#FFFFFF" />}
-            onPress={handleMarkReceived}
+            onPress={() => {
+              setSettlementAmount(String(tx.remainingAmount));
+              setSettlementIdempotencyKey(createFinancialIdempotencyKey());
+              setSettleModal(true);
+            }}
             fullWidth
             size="lg"
           />
@@ -120,14 +144,50 @@ export function TransactionDetailsScreen({ navigation, route }: Props) {
           <DetailRow label={t('overrideReason')} value={tx.commissionOverrideReason || '—'} rowDir={rowDir} />
         ) : null}
         <DetailRow label={t('originalDate')} value={formatDateTimeCairo(tx.originalTransactionDate, language)} rowDir={rowDir} />
+        {tx.settledAmount > 0 ? (
+          <>
+            <DetailRow label={t('originalAmount')} value={formatCurrency(tx.amount, language)} rowDir={rowDir} />
+            <DetailRow label={t('amountSettled')} value={formatCurrency(tx.settledAmount, language)} rowDir={rowDir} />
+          </>
+        ) : null}
         <DetailRow
           label={t('receiptDate')}
           value={tx.receivedAt ? formatDateTimeCairo(tx.receivedAt, language) : t('not_received_cash')}
           rowDir={rowDir}
         />
+        {tx.settledAt ? (
+          <DetailRow
+            label={t('settlementDate')}
+            value={formatDateTimeCairo(tx.settledAt, language)}
+            rowDir={rowDir}
+          />
+        ) : null}
         <DetailRow label={t('createdBy')} value={tx.createdByName} rowDir={rowDir} />
         {tx.notes ? <DetailRow label={t('notes')} value={tx.notes} rowDir={rowDir} /> : null}
       </AppCard>
+
+      {tx.settlementHistory.length > 0 ? (
+        <>
+          <AppText variant="titleMedium" weight="bold" style={styles.sectionTitle}>
+            {t('settlementHistory')}
+          </AppText>
+          <AppCard style={styles.historyCard}>
+            {tx.settlementHistory.map((settlement) => (
+              <View key={settlement.id} style={[styles.historyRow, { flexDirection: rowDir }]}>
+                <CheckCircle2 size={16} color={colors.success} />
+                <View style={styles.flex1}>
+                  <AppText variant="body" weight="semiBold" numeric>
+                    {formatCurrency(settlement.amount, language)}
+                  </AppText>
+                  <AppText variant="caption" color={colors.textSecondary}>
+                    {settlement.settledBy} • {formatDateTimeCairo(settlement.settledAt, language)}
+                  </AppText>
+                </View>
+              </View>
+            ))}
+          </AppCard>
+        </>
+      ) : null}
 
       {/* Edit / Cancel Controls */}
       {tx.status !== 'cancelled' ? (
@@ -216,6 +276,43 @@ export function TransactionDetailsScreen({ navigation, route }: Props) {
           value={cancelReason}
           onChangeText={setCancelReason}
           requiredBadge
+        />
+      </ConfirmModal>
+
+      <ConfirmModal
+        visible={settleModal}
+        title={
+          tx.transactionType === 'withdrawal'
+            ? t('confirmSettlement')
+            : tx.transactionType === 'deposit'
+              ? t('confirmCollection')
+              : t('confirm')
+        }
+        confirmLabel={
+          tx.transactionType === 'withdrawal'
+            ? t('settleDebt')
+            : tx.transactionType === 'deposit'
+              ? t('collectCredit')
+              : t('markAsReceived')
+        }
+        cancelLabel={t('close')}
+        message={`${formatCurrency(tx.remainingAmount, language)} • ${tx.accountName}`}
+        onConfirm={async () => {
+          if (await handleMarkReceived()) {
+            setSettleModal(false);
+          }
+        }}
+        onCancel={() => setSettleModal(false)}
+        loading={settleMutation.isPending}
+      >
+        <AppInput
+          label={t('amountToSettle')}
+          value={settlementAmount}
+          onChangeText={(value) => {
+            setSettlementAmount(value);
+            setSettlementIdempotencyKey(createFinancialIdempotencyKey());
+          }}
+          keyboardType="decimal-pad"
         />
       </ConfirmModal>
     </ScreenContainer>

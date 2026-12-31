@@ -11,9 +11,6 @@ export const DEFAULT_COMMISSION_RULES: CommissionRulesConfig = {
     freeAboveAmount: 500,
     feeAtOrBelow: 5,
   },
-  transfer: {
-    defaultFlatFee: 0,
-  },
 };
 
 /**
@@ -31,8 +28,6 @@ export function roundMoney(value: number): number {
  * Deposit:
  *   - <= 500 EGP => 5 EGP
  *   - > 500 EGP => 0 EGP (Free)
- * Transfer:
- *   - Configurable flat fee (default 0 EGP)
  */
 export function calculateCommission(
   transactionType: TransactionType,
@@ -56,8 +51,7 @@ export function calculateCommission(
     }
     return roundMoney(rules.deposit.feeAtOrBelow);
   }
-
-  return roundMoney(rules.transfer.defaultFlatFee);
+  return 0;
 }
 
 /**
@@ -81,7 +75,7 @@ export function computeTransactionSummary(
     };
   }
 
-  // Transfer or Deposit: customer pays amount + commission in cash
+  // Deposit: customer pays amount + commission in cash
   return {
     amount: safeAmount,
     commission: safeComm,

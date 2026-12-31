@@ -22,18 +22,20 @@ export function WalletsScreen() {
   const { colors, t, language, rowDir } = useAppTheme();
   const wallets = useFinanceStore((s) => s.wallets);
   const instaPayAccounts = useFinanceStore((s) => s.instaPayAccounts);
+  const grossDrawerBalance = useFinanceStore((s) => s.cashDrawerBalance);
+  const suspendedDrawerDebtBalance = useFinanceStore((s) => s.suspendedDrawerDebtBalance);
+  const availableDrawerBalance = useFinanceStore((s) => s.availableDrawerBalance);
   const hasPermission = useFinanceStore((s) => s.hasPermission);
 
   const [segment, setSegment] = useState<'wallet' | 'instapay'>('wallet');
   const canManage = hasPermission('manage_wallets');
 
   const totalWallets = roundMoney(
-    wallets.filter((w) => w.isActive).reduce((s, w) => s + w.currentBalance, 0)
+    wallets.filter((w) => w.isActive).reduce((s, w) => s + w.grossBalance, 0)
   );
   const totalInsta = roundMoney(
-    instaPayAccounts.filter((a) => a.isActive).reduce((s, a) => s + a.currentBalance, 0)
+    instaPayAccounts.filter((a) => a.isActive).reduce((s, a) => s + a.grossBalance, 0)
   );
-
   return (
     <ScreenContainer>
       <ScreenHeader
@@ -52,9 +54,24 @@ export function WalletsScreen() {
         }
       />
 
+      <AppCard style={styles.totalCard}>
+        <AppText variant="caption" color={colors.textSecondary}>
+          {t('grossDrawerBalance')}
+        </AppText>
+        <AppText variant="titleLarge" weight="bold" numeric>
+          {formatCurrency(grossDrawerBalance, language)}
+        </AppText>
+        <AppText variant="caption" color={colors.success} numeric>
+          {t('availableDrawerBalance')}: {formatCurrency(availableDrawerBalance, language)}
+        </AppText>
+        <AppText variant="caption" color={colors.warning} numeric>
+          {t('suspendedDebtBalance')}: {formatCurrency(suspendedDrawerDebtBalance, language)}
+        </AppText>
+      </AppCard>
+
       <AppCard tone="primary" style={styles.totalCard}>
         <AppText variant="caption" color="rgba(255,255,255,0.85)">
-          {segment === 'wallet' ? t('totalWalletBalances') : t('instapayBalance')}
+          {segment === 'wallet' ? t('grossWalletBalance') : t('instapayBalance')}
         </AppText>
         <AppText variant="hero" color="#FFFFFF" numeric>
           {formatCurrency(segment === 'wallet' ? totalWallets : totalInsta, language)}
@@ -115,7 +132,7 @@ export function WalletsScreen() {
                         numberOfLines={1}
                         style={styles.bal}
                       >
-                        {formatCurrency(w.currentBalance, language)}
+                        {formatCurrency(w.grossBalance, language)}
                       </AppText>
                     </View>
                   </View>
@@ -158,7 +175,7 @@ export function WalletsScreen() {
                         numberOfLines={1}
                         style={styles.bal}
                       >
-                        {formatCurrency(a.currentBalance, language)}
+                        {formatCurrency(a.grossBalance, language)}
                       </AppText>
                     </View>
                   </View>
@@ -175,7 +192,7 @@ export function WalletsScreen() {
 }
 
 const styles = StyleSheet.create({
-  totalCard: { padding: spacing.xl, gap: 4 },
+  totalCard: { padding: spacing.xl, gap: 4, marginBottom: spacing.md },
   segGap: { marginVertical: spacing.lg },
   list: { gap: spacing.md },
   row: { gap: spacing.md, alignItems: 'center' },

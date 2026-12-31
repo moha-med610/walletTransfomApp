@@ -19,7 +19,7 @@ async function refreshWorkspaceWarning(): Promise<string | undefined> {
   }
 }
 
-function generateIdempotencyKey(): string {
+export function createFinancialIdempotencyKey(): string {
   return `tx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
@@ -60,7 +60,7 @@ export const financialService = {
       p_override_commission: payload.commissionOverridden ? payload.commission : null,
       p_override_reason: payload.commissionOverridden ? payload.commissionOverrideReason ?? null : null,
       p_notes: payload.notes ?? null,
-      p_idempotency_key: payload.idempotencyKey ?? generateIdempotencyKey(),
+      p_idempotency_key: payload.idempotencyKey ?? createFinancialIdempotencyKey(),
     });
 
     if (error) {
@@ -71,18 +71,22 @@ export const financialService = {
     return { ok: true, id: typeof data === 'string' ? data : undefined, warning };
   },
 
-  async markTransferReceived(transactionId: string): Promise<FinancialOpResult> {
+  async settleOutstandingTransaction(params: {
+    transactionId: string;
+    amount: number;
+    idempotencyKey: string;
+  }): Promise<FinancialOpResult> {
     if (!isSupabaseConfigured || !supabase) {
-      return { ok: false, error: 'Supabase is not configured. Transactions are unavailable.' };
+      return { ok: false, error: 'Supabase is not configured. Settlement is unavailable.' };
     }
 
-    const { error } = await supabaseApi.markTransferReceived(transactionId);
+    const { error } = await supabaseApi.settleOutstandingTransaction(params);
     if (error) {
       return { ok: false, error: error.message };
     }
 
     const warning = await refreshWorkspaceWarning();
-    return { ok: true, id: transactionId, warning };
+    return { ok: true, id: params.transactionId, warning };
   },
 
   async cancelTransaction(transactionId: string, reason: string): Promise<FinancialOpResult> {

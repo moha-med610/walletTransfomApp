@@ -34,13 +34,18 @@ export function ForgotPasswordScreen({ navigation }: Props) {
 
   const onSubmit = async (data: { email: string }) => {
     setSubmitting(true);
-    const res = await authService.sendPasswordReset(data.email);
-    setSubmitting(false);
-    if (!res.ok) {
-      Alert.alert(t('error'), res.error ?? t('val_invalid_email'));
-      return;
+    try {
+      const res = await authService.sendPasswordReset(data.email);
+      if (!res.ok) {
+        Alert.alert(t('error'), res.error ?? t('val_invalid_email'));
+        return;
+      }
+      setSent(true);
+    } catch (error) {
+      Alert.alert(t('error'), error instanceof Error ? error.message : String(error));
+    } finally {
+      setSubmitting(false);
     }
-    setSent(true);
   };
 
   return (

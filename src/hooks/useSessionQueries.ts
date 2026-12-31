@@ -11,6 +11,7 @@ export function useOpenSessionMutation() {
       void qc.invalidateQueries({ queryKey: financeQueryKeys.wallets });
       void qc.invalidateQueries({ queryKey: financeQueryKeys.instapay });
       void qc.invalidateQueries({ queryKey: financeQueryKeys.ledger });
+      void qc.invalidateQueries({ queryKey: financeQueryKeys.financialReport });
     },
   });
 }
@@ -24,6 +25,8 @@ export function useCloseSessionMutation() {
       void qc.invalidateQueries({ queryKey: financeQueryKeys.wallets });
       void qc.invalidateQueries({ queryKey: financeQueryKeys.instapay });
       void qc.invalidateQueries({ queryKey: financeQueryKeys.ledger });
+      void qc.invalidateQueries({ queryKey: financeQueryKeys.transactions });
+      void qc.invalidateQueries({ queryKey: financeQueryKeys.financialReport });
     },
   });
 }

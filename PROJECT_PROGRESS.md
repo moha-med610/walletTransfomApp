@@ -106,6 +106,15 @@
 ---
 
 ## Remaining Work
+## Critical Accounting Update — 2026-12-31
+- Root cause: creation, reporting, and legacy pending calculations did not consistently separate pending Withdrawal/Deposit transactions from completed cash movements.
+- Completed the active two-type UI/backend model: only Withdrawal and Deposit can be created.
+- Pending Withdrawal is Debt; pending Deposit is Credit / Agenda. Pending transactions create no drawer/account/commission movement.
+- Settlement and collection now use the atomic `settle_outstanding_transaction` RPC and update the current open session only.
+- Added a controlled reconciliation migration that preserves historical ledger rows and adds reversal/audit entries for incorrectly completed pending movements.
+- Historical Transfer rows remain readable as archival history, but Transfer creation and settlement are rejected.
+- Added pending transaction editing with audit reason and company/account validation.
+
 - Finish Phase 8 integration and validate backend migrations/functions in a non-production Supabase project.
 - Complete Phase 9 focused QA before considering a release candidate.
 - Complete Phase 10 production configuration and deployment documentation.

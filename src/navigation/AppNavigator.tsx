@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import {
   NativeStackScreenProps,
@@ -13,7 +13,7 @@ import { useAppTheme } from '../theme/ThemeContext';
 import { useFinanceStore } from '../store/useFinanceStore';
 import { AppText } from '../components/ui/AppText';
 import { PermissionKey } from '../domain/types';
-import { EmptyState } from '../components/feedback/FeedbackComponents';
+import { EmptyState, ScreenSkeleton } from '../components/feedback/FeedbackComponents';
 
 // Auth Screens
 import { LoginScreen } from '../screens/auth/LoginScreen';
@@ -45,6 +45,7 @@ import { ProfileEditScreen } from '../screens/settings/ProfileEditScreen';
 import { CompanyInfoScreen } from '../screens/settings/CompanyInfoScreen';
 import { CommissionSettingsScreen } from '../screens/settings/CommissionSettingsScreen';
 import { SecuritySettingsScreen } from '../screens/settings/SecuritySettingsScreen';
+import { CreditDetailsScreen, DebtDetailsScreen } from '../screens/transactions/OutstandingDetailsScreen';
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const RootStack = createNativeStackNavigator<RootStackParamList>();
@@ -190,11 +191,7 @@ export function AppNavigator() {
   };
 
   if (isAuthLoading) {
-    return (
-      <View style={[styles.flex, styles.loading, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
+    return <ScreenSkeleton variant="dashboard" />;
   }
 
   return (
@@ -225,6 +222,8 @@ export function AppNavigator() {
               options={{ animation: 'slide_from_bottom' }}
             />
             <RootStack.Screen name="TransactionDetails" component={TransactionDetailsScreen} />
+            <RootStack.Screen name="DebtDetails" component={DebtDetailsScreen} />
+            <RootStack.Screen name="CreditDetails" component={CreditDetailsScreen} />
             <RootStack.Screen name="EditTransaction" component={EditTransactionRoute} />
             <RootStack.Screen name="AccountForm" component={WalletAccountFormRoute} />
             <RootStack.Screen name="AccountDetails" component={AccountDetailsScreen} />
@@ -248,6 +247,5 @@ export function AppNavigator() {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  loading: { alignItems: 'center', justifyContent: 'center' },
   authError: { paddingHorizontal: 16, paddingVertical: 10 },
 });

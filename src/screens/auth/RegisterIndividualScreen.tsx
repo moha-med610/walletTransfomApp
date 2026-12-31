@@ -46,15 +46,20 @@ export function RegisterIndividualScreen({ navigation }: Props) {
 
   const onSubmit = async (data: FormValues) => {
     setSubmitting(true);
-    const res = await authService.registerIndividual({
-      fullName: data.fullName,
-      phone: data.phone,
-      email: data.email,
-      password: data.password,
-    });
-    setSubmitting(false);
-    if (!res.ok) {
-      Alert.alert(t('error'), res.error ?? t('val_required'));
+    try {
+      const res = await authService.registerIndividual({
+        fullName: data.fullName,
+        phone: data.phone,
+        email: data.email,
+        password: data.password,
+      });
+      if (!res.ok) {
+        Alert.alert(t('error'), res.error ?? t('val_required'));
+      }
+    } catch (error) {
+      Alert.alert(t('error'), error instanceof Error ? error.message : String(error));
+    } finally {
+      setSubmitting(false);
     }
   };
 

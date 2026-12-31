@@ -1,5 +1,5 @@
-import React from 'react';
-import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { AlertCircle, Bell, CheckCircle2, Info } from 'lucide-react-native';
 import { RootStackParamList } from '../../navigation/types';
@@ -20,22 +20,39 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Notifications'>;
 export function NotificationsScreen({ navigation }: Props) {
   const { colors, t, language, rowDir } = useAppTheme();
   const notifications = useFinanceStore((s) => s.notifications);
+  const [markingAllRead, setMarkingAllRead] = useState(false);
+  const [markingReadIds, setMarkingReadIds] = useState<string[]>([]);
+  const markingReadIdsRef = useRef(new Set<string>());
+  const markingAllReadRef = useRef(false);
+
   const markAllRead = async () => {
+    if (markingAllReadRef.current || markingReadIdsRef.current.size > 0) return;
+    markingAllReadRef.current = true;
+    setMarkingAllRead(true);
     try {
       const result = await workspaceMutationService.markAllNotificationsRead();
       if (!result.ok) Alert.alert(t('error'), result.error ?? t('error'));
       else if (result.warning) Alert.alert(t('success'), result.warning);
     } catch (error) {
       Alert.alert(t('error'), error instanceof Error ? error.message : String(error));
+    } finally {
+      markingAllReadRef.current = false;
+      setMarkingAllRead(false);
     }
   };
   const markRead = async (id: string) => {
+    if (markingAllReadRef.current || markingReadIdsRef.current.has(id)) return;
+    markingReadIdsRef.current.add(id);
+    setMarkingReadIds((ids) => [...ids, id]);
     try {
       const result = await workspaceMutationService.markNotificationRead(id);
       if (!result.ok) Alert.alert(t('error'), result.error ?? t('error'));
       else if (result.warning) Alert.alert(t('success'), result.warning);
     } catch (error) {
       Alert.alert(t('error'), error instanceof Error ? error.message : String(error));
+    } finally {
+      markingReadIdsRef.current.delete(id);
+      setMarkingReadIds((ids) => ids.filter((markingId) => markingId !== id));
     }
   };
 
@@ -46,7 +63,13 @@ export function NotificationsScreen({ navigation }: Props) {
         onBack={() => navigation.goBack()}
         rightAction={
           notifications.some((n) => !n.isRead) ? (
-            <AppButton label={t('markAllRead')} size="sm" variant="ghost" onPress={() => void markAllRead()} />
+            <AppButton
+              label={t('markAllRead')}
+              size="sm"
+              variant="ghost"
+              onPress={markAllRead}
+              disabled={markingReadIds.length > 0 || markingAllRead}
+            />
           ) : undefined
         }
       />
@@ -65,9 +88,19 @@ export function NotificationsScreen({ navigation }: Props) {
               n.type === 'warning' ? colors.warning : n.type === 'success' ? colors.success : colors.info;
             const toneBg =
               n.type === 'warning' ? colors.warningSoft : n.type === 'success' ? colors.successSoft : colors.infoSoft;
+            const isMarkingRead = markingReadIds.includes(n.id);
 
             return (
-              <Pressable key={n.id} onPress={() => void markRead(n.id)} disabled={n.isRead}>
+              <Pressable
+                key={n.id}
+                onPress={() => void markRead(n.id)}
+                disabled={n.isRead || isMarkingRead || markingAllRead}
+                accessibilityRole="button"
+                accessibilityState={{
+                  disabled: n.isRead || isMarkingRead || markingAllRead,
+                  busy: isMarkingRead || markingAllRead,
+                }}
+              >
                 <AppCard
                   style={{
                     borderColor: n.isRead ? colors.border : colors.primary,
@@ -89,6 +122,7 @@ export function NotificationsScreen({ navigation }: Props) {
                         {formatDateTimeCairo(n.createdAt, language)}
                       </AppText>
                     </View>
+                    {isMarkingRead ? <ActivityIndicator size="small" color={colors.primary} /> : null}
                   </View>
                 </AppCard>
               </Pressable>
